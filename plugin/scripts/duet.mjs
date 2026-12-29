@@ -85,13 +85,16 @@ async function ensure() {
   } finally { fs.rmdirSync(blokada); }
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
+export async function main(co) {
   try {
-    if (process.argv[2] === 'ensure') console.log(JSON.stringify(await ensure()));
-    else if (process.argv[2] === 'status') {
+    if (co === 'ensure') console.log(JSON.stringify(await ensure()));
+    else if (co === 'status') {
       const d = czytajJson(path.join(projekt().dane, 'duet.json'), {});
       const s = sesje().find(x => x.sessionId === d.sessionId);
       console.log(JSON.stringify(s ? { stan: 'działa', nazwa: s.name, status: s.status } : { stan: 'zamknięty' }));
     } else throw new Error('Użycie: node duet.mjs ensure | status');
   } catch (e) { console.error(`Błąd: ${e.message}`); process.exitCode = 1; }
 }
+
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)))
+  await main(process.argv[2]);

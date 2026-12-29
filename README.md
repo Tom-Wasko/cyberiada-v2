@@ -1,33 +1,40 @@
 # Cyberiada v2
 
-Nakładka na Claude Code: stały duet Opus + Sonnet, oszczędzanie tokenów i (wkrótce) personalizacja. Projekt w budowie.
+Nakładka na Claude Code, która pomaga prowadzić projekty, pilnuje zużycia tokenów i uczy się Twojego stylu pracy.
 
-## Co już jest
-- **Duet:** Opus planuje i sprawdza, a większość kodu pisze stały Sonnet w osobnej karcie terminala. Karta otwiera się przy pierwszym zadaniu i po zamknięciu wraca z pamięcią rozmowy.
-- **Agent `drobiazg`:** Haiku do prostych, jednorazowych zadań.
+## Co robi
+- **Duet:** Opus planuje i odpowiada za wynik, a duże kawałki pracy może oddać stałemu Sonnetowi w osobnej karcie. Sonnet pamięta projekt także po zamknięciu karty.
+- **Podgląd:** `/sonnet` pokazuje obok rozmowy, co robi Sonnet, które pliki zmienia i ile to kosztuje. `/obok` ustawia terminal po lewej, a Chrome po prawej.
+- **Oszczędzanie:** krótkie zasady dla Claude'a, streszczanie długich rozmów i podpowiedź, kiedy opłaca się `/clear`.
+- **Personalizacja:** lokalny profil z Twoim stylem i sposobem pracy. Przed większymi zmianami Claude pyta o zgodę.
 - **Pasek:** model, kontekst, limit 5 h i tygodniowy.
-- **Autocompact:** 200 tys. tokenów dla sesji, 100 tys. dla Haiku.
-- **Przełącznik:** powrót do poprzedniej konfiguracji jedną komendą.
 
 ## Wymagania
-Windows 10/11, Windows Terminal, Node 20.11+, Claude Code 2.1.296+.
+Windows 10/11, Windows Terminal, git, Node 20.11+, Claude Code 2.1.296+.
 
 ## Instalacja
 ```
 git clone https://github.com/Tom-Wasko/cyberiada-v2.git
 cd cyberiada-v2
-claude plugin marketplace add .
-claude plugin install cyberiada@cyberiada
-node plugin/scripts/wersja.mjs v2
+instaluj.bat
 ```
-W trybie auto Claude Code może blokować Opusowi otwieranie karty Sonneta. Jeśli chcesz na to pozwolić: `node plugin/scripts/wersja.mjs zgoda-duet tak`. Dodaje to jedną regułę tylko dla tego polecenia, a `nie` ją usuwa.
+Instalator zada kilka pytań. Uruchom go ponownie, aby zmienić odpowiedzi. Nie usuwaj potem tego folderu, bo działa z niego pasek.
 
-Nie usuwaj potem tego folderu, bo pasek uruchamia się z niego.
+| Polecenie | Działanie |
+|---|---|
+| `node instaluj.mjs --aktualizuj` | pobiera nową wersję |
+| `node instaluj.mjs --odinstaluj` | usuwa plugin i przywraca poprzednią konfigurację |
+| `node plugin/scripts/wersja.mjs v1` / `v2` | przełącza między poprzednią konfiguracją a cyberiadą |
+| `node plugin/scripts/profil.mjs pokaz` | pokazuje, co cyberiada o Tobie wie |
+| `node plugin/scripts/zuzycie.mjs <id sesji>` | liczy tokeny i koszt sesji |
 
-Własne wpisy z `~/.claude`, które mają być odłożone na czas używania v2, podaj po `v2`, np. `rules/moje.md skills/moj`. Powrót: `node plugin/scripts/wersja.mjs v1`.
+Plik `.cyberiada` w podfolderze robi z niego osobny projekt, z własnym Sonnetem i notatkami.
+
+## Czy duet się opłaca?
+Przy dużych zadaniach. Opis i odbiór kosztują prawie tyle samo niezależnie od wielkości, więc przy małych Opus pracuje sam. Szczegóły: [docs/badania.md](docs/badania.md).
 
 ## Prywatność
-Ustawienia, notatki i dane projektów są zapisywane tylko lokalnie, w `~/.cyberiada`.
+Profil, notatki i ustawienia są tylko na Twoim komputerze, w `~/.cyberiada`. Analiza stylu jest dobrowolna: wysyła do Anthropic Twoje dotychczasowe wiadomości po wycięciu haseł, kluczy, adresów e-mail i telefonów. Automatyczne wycinanie może coś przeoczyć.
 
 ## Testy
-`node --test tests/`
+`node --test tests/` oraz `claude plugin test plugin`

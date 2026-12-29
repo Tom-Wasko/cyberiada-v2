@@ -80,6 +80,28 @@ function usunPuste(dir) {
   if (!fs.readdirSync(dir).length) fs.rmdirSync(dir);
 }
 
+// Wpisuje ustawienia cyberiady do obiektu settings. Używane też po zmianie odpowiedzi w instalatorze.
+function zastosuj(s, poprzednie) {
+  const u = ustawienia();
+  for (const { k } of poprzednie) if (k.at(-1) === 'autoCompactWindow') ustaw(s, k, u.autocompact);
+  if (u.pasek?.length === 0) ustaw(s, ['statusLine'], poprzednie.find(p => p.k[0] === 'statusLine')?.v);
+  else {
+    const pasek = path.join(path.dirname(fileURLToPath(import.meta.url)), 'statusline.mjs').split(path.sep).join('/');
+    s.statusLine = { type: 'command', command: `node "${pasek}"` };
+  }
+  ustaw(s, ['enabledPlugins', PLUGIN], true);
+  ustawRegule(s, u.zgodaDuet === true && u.duet !== false);
+}
+
+export function odswiez() {
+  const stan = czytajJson(STAN);
+  if (stan?.aktywna !== 'v2') return 'Cyberiada v2 nie jest włączona.';
+  const s = czytajJson(SETTINGS, {});
+  zastosuj(s, stan.poprzednie);
+  zapiszJson(SETTINGS, s);
+  return 'Ustawienia odświeżone. Działają w nowych sesjach.';
+}
+
 export function naV2(noweWpisy = []) {
   const stan = czytajJson(STAN, { aktywna: 'v1', wpisy: [] });
   if (stan.aktywna === 'v2') return 'Cyberiada v2 jest już włączona.';
@@ -97,12 +119,7 @@ export function naV2(noweWpisy = []) {
   });
   przenies(wpisy, CLAUDE, path.join(ARCH, 'wpisy'));
   try {
-    const okno = ustawienia().autocompact;
-    for (const { k } of poprzednie) if (k.at(-1) === 'autoCompactWindow') ustaw(s, k, okno);
-    const pasek = path.join(path.dirname(fileURLToPath(import.meta.url)), 'statusline.mjs').split(path.sep).join('/');
-    s.statusLine = { type: 'command', command: `node "${pasek}"` };
-    ustaw(s, ['enabledPlugins', PLUGIN], true);
-    if (ustawienia().zgodaDuet === true) ustawRegule(s, true);
+    zastosuj(s, poprzednie);
     zapiszJson(STAN, { aktywna: 'v2', wpisy, poprzednie });
     zapiszJson(SETTINGS, s);
   } catch (e) {

@@ -1,0 +1,64 @@
+// Czyta zapis sesji Sonneta przyrostowo i składa z niego stan do panelu. Bez importów Node.
+import { policz } from './licz.mjs';
+
+export const pusty = () => ({ pozycja: 0, odpowiedzi: new Map(), kroki: [], pliki: new Set(), zadanie: '', stan: 'gotowy', ostatnio: 0, kontekst: 0 });
+
+const nazwaPliku = p => String(p || '').split(/[\\/]/).pop();
+const skroc = t => String(t || '').replace(/\s+/g, ' ').trim();
+
+export function opisKroku(n, w = {}) {
+  if (['Write', 'Edit', 'NotebookEdit'].includes(n)) return `zapis ${nazwaPliku(w.file_path || w.notebook_path)}`;
+  if (n === 'Read') return `czyta ${nazwaPliku(w.file_path)}`;
+  if (n === 'Bash' || n === 'PowerShell') return skroc(w.description || w.command);
+  if (n === 'Grep' || n === 'Glob') return `szuka ${skroc(w.pattern)}`;
+  if (n === 'SendMessage') return 'odpisuje Opusowi';
+  return n;
+}
+
+// Pierwszy wiersz zadania: z wiadomości Opusa albo wpisany przez użytkownika.
+function trescZadania(c) {
+  if (typeof c !== 'string') c = Array.isArray(c) && !c.some(x => x.type === 'tool_result') ? c.map(x => x.text || '').join('\n') : '';
+  const m = c.match(/<cross-session-message[^>]*>\s*([\s\S]*?)<\/cross-session-message>/);
+  const t = (m ? m[1] : c).replace(/<system-reminder[\s\S]*?<\/system-reminder[^>]*>/g, '').trim();
+  return t.startsWith('<') ? '' : skroc(t.split('\n')[0]);
+}
+
+export function dopisz(s, tekst) {
+  for (const linia of tekst.split('\n')) {
+    if (!linia.includes('"type":"assistant"') && !linia.includes('"type":"user"')) continue;
+    let w; try { w = JSON.parse(linia); } catch { continue; }
+    if (w.isSidechain || w.isMeta || !w.message) continue;
+    if (w.type !== 'assistant' && w.type !== 'user') continue;
+    s.ostatnio = Date.parse(w.timestamp) || s.ostatnio;
+    if (w.type === 'user') {
+      const t = trescZadania(w.message.content);
+      if (t) { s.zadanie = t; s.stan = 'pracuje'; }
+      continue;
+    }
+    const u = w.message.usage;
+    if (u && w.message.model !== '<synthetic>') {
+      s.odpowiedzi.set(w.message.id, { type: 'assistant', timestamp: w.timestamp, message: { id: w.message.id, model: w.message.model, usage: u } });
+      s.kontekst = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
+    }
+    for (const c of w.message.content || []) {
+      if (c.type !== 'tool_use') continue;
+      s.kroki = [...s.kroki, opisKroku(c.name, c.input)].slice(-50);
+      if (['Write', 'Edit', 'NotebookEdit'].includes(c.name)) s.pliki.add(nazwaPliku(c.input?.file_path || c.input?.notebook_path));
+    }
+    s.stan = ['end_turn', 'stop_sequence', 'refusal'].includes(w.message.stop_reason) ? 'gotowy' : 'pracuje';
+  }
+  return s;
+}
+
+export function koszt(s) {
+  const w = policz([...s.odpowiedzi.values()]);
+  return { usd: w.usd, pewny: !w.nieznane.length };
+}
+
+// Od kilku minut bez ruchu: zwykle czeka na zgodę w swojej karcie.
+export function status(s, teraz) {
+  const min = Math.floor((teraz - s.ostatnio) / 60000);
+  if (s.stan === 'gotowy') return { tekst: 'czeka na zadanie', kolor: 'green' };
+  if (min >= 5) return { tekst: `bez ruchu od ${min} min, zajrzyj do karty`, kolor: 'yellow' };
+  return { tekst: 'pracuje', kolor: 'cyan' };
+}

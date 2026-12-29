@@ -9,7 +9,7 @@ const skrypt = path.resolve(import.meta.dirname, '../plugin/scripts/session-star
 function dom() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'cyb rola '));
   const hook = (we, env = {}) => {
-    const e = { ...process.env, CYBERIADA_HOME: path.join(d, 'dane'), CLAUDE_PID: '1', ...env };
+    const e = { ...process.env, CYBERIADA_HOME: path.join(d, 'dane'), CLAUDE_CONFIG_DIR: path.join(d, 'c'), CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_PID: '1', ...env };
     if (!env.CYBERIADA_ROLA) delete e.CYBERIADA_ROLA;
     const o = execFileSync('node', [skrypt], { input: JSON.stringify({ cwd: d, session_id: 's1', hook_event_name: 'SessionStart', source: 'startup', ...we }), env: e, encoding: 'utf8' });
     return o ? JSON.parse(o).hookSpecificOutput.additionalContext : '';
@@ -21,14 +21,15 @@ function dom() {
 test('Opus dostaje rolę, zwykły Sonnet nie', () => {
   const t = dom();
   assert.match(t.hook({ model: 'claude-opus-5-6' }), /rola to Opus[\s\S]*duet\.mjs" ensure/);
-  assert.equal(t.hook({ model: 'claude-sonnet-5-6' }, { CLAUDE_PID: '2' }), '');
+  const s = t.hook({ model: 'claude-sonnet-5-6' }, { CLAUDE_PID: '2' });
+  assert.match(s, /zasady oszczędzania/); assert.doesNotMatch(s, /Twoja rola/);
 });
 
 test('po /clear bez pola model rola zależy od procesu', () => {
   const t = dom();
   t.hook({ model: 'claude-opus-5-6' });
   assert.match(t.hook({ source: 'clear', session_id: 's2' }), /rola to Opus/);
-  assert.equal(t.hook({ source: 'clear', session_id: 's3' }, { CLAUDE_PID: '9' }), '');
+  assert.doesNotMatch(t.hook({ source: 'clear', session_id: 's3' }, { CLAUDE_PID: '9' }), /Twoja rola/);
 });
 
 test('zmiana modelu na Opusa podaje rolę raz', () => {
@@ -50,6 +51,6 @@ test('wznowienie nie powtarza roli, którą sesja już ma', () => {
   const we = { source: 'resume', model: 'claude-opus-5-6', transcript_path: plik };
   fs.writeFileSync(plik, 'nic');
   assert.match(t.hook(we), /rola to Opus/);
-  fs.writeFileSync(plik, '# Cyberiada: duet, Twoja rola to Opus');
+  fs.writeFileSync(plik, '# Cyberiada: zasady oszczędzania');
   assert.equal(t.hook(we), '');
 });

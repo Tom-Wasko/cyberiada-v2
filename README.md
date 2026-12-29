@@ -20,6 +20,8 @@ claude plugin marketplace add .
 claude plugin install cyberiada@cyberiada
 node plugin/scripts/wersja.mjs v2
 ```
+W trybie auto Claude Code może blokować Opusowi otwieranie karty Sonneta. Jeśli chcesz na to pozwolić: `node plugin/scripts/wersja.mjs zgoda-duet tak`. Dodaje to jedną regułę tylko dla tego polecenia, a `nie` ją usuwa.
+
 Nie usuwaj potem tego folderu, bo pasek uruchamia się z niego.
 
 Własne wpisy z `~/.claude`, które mają być odłożone na czas używania v2, podaj po `v2`, np. `rules/moje.md skills/moj`. Powrót: `node plugin/scripts/wersja.mjs v1`.

@@ -4,6 +4,7 @@
 //   node wersja.mjs v2 [wpis ...]   wpisy względem ~/.claude, np. rules/baza.md skills/hej
 //                                   (podane zastępują zapamiętane, bez podania użyte są zapamiętane)
 //   node wersja.mjs v1
+//   node wersja.mjs zgoda-duet tak|nie   czy Opus może sam otwierać kartę Sonneta (tylko w v2)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +14,17 @@ const ARCH = path.join(DOM, 'archiwum-v1');
 const STAN = path.join(ARCH, 'stan.json');
 const SETTINGS = path.join(CLAUDE, 'settings.json');
 const PLUGIN = 'cyberiada@cyberiada';
+
+// Jedyne polecenie, na które pozwala zgoda. Musi być takie samo jak w roles/opus.md.
+export const REGULA = `Bash(node "${path.join(DOM, 'bin', 'duet.mjs').split(path.sep).join('/')}" ensure)`;
+function ustawRegule(s, ma) {
+  const allow = s.permissions?.allow || [];
+  if (ma === allow.includes(REGULA)) return;
+  if (ma) { s.permissions = { ...s.permissions, allow: [...allow, REGULA] }; return; }
+  s.permissions.allow = allow.filter(r => r !== REGULA);
+  if (!s.permissions.allow.length) delete s.permissions.allow;
+  if (!Object.keys(s.permissions).length) delete s.permissions;
+}
 
 const jest = p => { try { fs.lstatSync(p); return true; } catch { return false; } };
 const klucze = s => [
@@ -90,6 +102,7 @@ export function naV2(noweWpisy = []) {
     const pasek = path.join(path.dirname(fileURLToPath(import.meta.url)), 'statusline.mjs').split(path.sep).join('/');
     s.statusLine = { type: 'command', command: `node "${pasek}"` };
     ustaw(s, ['enabledPlugins', PLUGIN], true);
+    if (ustawienia().zgodaDuet === true) ustawRegule(s, true);
     zapiszJson(STAN, { aktywna: 'v2', wpisy, poprzednie });
     zapiszJson(SETTINGS, s);
   } catch (e) {
@@ -107,6 +120,7 @@ export function naV1() {
   przenies(stan.wpisy, path.join(ARCH, 'wpisy'), CLAUDE);
   try {
     for (const { k, v } of stan.poprzednie) ustaw(s, k, v);
+    ustawRegule(s, false);
     if (s.enabledPlugins && !Object.keys(s.enabledPlugins).length) delete s.enabledPlugins;
     zapiszJson(SETTINGS, s);
     zapiszJson(STAN, { aktywna: 'v1', wpisy: stan.wpisy });
@@ -118,14 +132,26 @@ export function naV1() {
   return `Przywrócona poprzednia konfiguracja (${stan.wpisy.length} wpisów). Działa w nowych sesjach.`;
 }
 
+export function zgodaDuet(tak) {
+  const plik = path.join(DOM, 'ustawienia.json');
+  zapiszJson(plik, { ...czytajJson(plik, {}), zgodaDuet: tak });
+  if (czytajJson(STAN, {}).aktywna === 'v2') {
+    const s = czytajJson(SETTINGS, {});
+    ustawRegule(s, tak);
+    zapiszJson(SETTINGS, s);
+  }
+  return tak ? `Zgoda zapisana. Reguła w v2: ${REGULA}` : 'Zgoda cofnięta, reguła usunięta.';
+}
+
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
   const [co, ...reszta] = process.argv.slice(2);
   try {
     if (co === 'v2') console.log(naV2(reszta));
     else if (co === 'v1') console.log(naV1());
+    else if (co === 'zgoda-duet' && ['tak', 'nie'].includes(reszta[0])) console.log(zgodaDuet(reszta[0] === 'tak'));
     else if (!co || co === 'status') {
       const st = czytajJson(STAN, { aktywna: 'v1', wpisy: [] });
       console.log(`Aktywna: ${st.aktywna}. Zapamiętane wpisy v1: ${st.wpisy.length ? st.wpisy.join(', ') : 'brak'}`);
-    } else throw new Error('Użycie: node wersja.mjs status | v2 [wpis ...] | v1');
+    } else throw new Error('Użycie: node wersja.mjs status | v2 [wpis ...] | v1 | zgoda-duet tak|nie');
   } catch (e) { console.error(`Błąd: ${e.message}`); process.exitCode = 1; }
 }

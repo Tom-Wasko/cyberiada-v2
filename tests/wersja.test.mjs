@@ -93,3 +93,19 @@ test('nie sięga przez katalog będący linkiem', () => {
   assert.equal(fs.existsSync(path.join(t.d, '.cyberiada/archiwum-v1/wpisy')), false, 'puste katalogi posprzątane');
   assert.ok(fs.lstatSync(link).isSymbolicLink());
 });
+
+test('reguła duetu: tylko za zgodą, znika w v1, cudze reguły zostają', () => {
+  const t = dom(), f = path.join(t.claude, 'settings.json');
+  fs.writeFileSync(f, JSON.stringify({ ...t.ust(), permissions: { allow: ['Bash(ls)'], defaultMode: 'auto' } }));
+  t.run('v2');
+  assert.deepEqual(t.ust().permissions.allow, ['Bash(ls)']);
+  t.run('zgoda-duet', 'tak');
+  assert.equal(t.ust().permissions.allow.length, 2);
+  assert.match(t.ust().permissions.allow[1], /^Bash\(node "[^"]+\/bin\/duet\.mjs" ensure\)$/);
+  t.run('v1');
+  assert.deepEqual(t.ust().permissions, { allow: ['Bash(ls)'], defaultMode: 'auto' });
+  t.run('v2');
+  assert.equal(t.ust().permissions.allow.length, 2, 'zgoda jest pamiętana');
+  t.run('zgoda-duet', 'nie');
+  assert.deepEqual(t.ust().permissions.allow, ['Bash(ls)']);
+});

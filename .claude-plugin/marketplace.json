@@ -1,0 +1,8 @@
+{
+  "name": "cyberiada",
+  "owner": { "name": "Tom-Wasko" },
+  "description": "Nakładka na Claude Code: duet Opus + Sonnet, oszczędzanie tokenów, personalizacja.",
+  "plugins": [
+    { "name": "cyberiada", "source": "./plugin", "description": "Duet Opus + Sonnet, oszczędzanie tokenów, personalizacja." }
+  ]
+}

@@ -38,3 +38,10 @@ test('plik .cyberiada wydziela projekt wewnątrz repo', () => {
   fs.writeFileSync(path.join(a, '.cyberiada'), '');
   assert.notEqual(projekt(a).id, projekt(d).id);
 });
+
+test('folder .cyberiada z danymi nie jest znacznikiem projektu', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dom-')), a = path.join(d, 'a');
+  fs.mkdirSync(path.join(d, '.cyberiada')); fs.mkdirSync(a);
+  assert.notEqual(projekt(a).id, projekt(d).id);
+  assert.match(projekt(a).slug, /^a$/);
+});

@@ -1,7 +1,6 @@
-// Panel /sonnet: podgląd pracy Sonneta. Czyta jego zapis z dysku, nie zużywa tokenów.
-import { pusty, dopisz, koszt, status, razem, ileTrwa } from '../scripts/podglad.mjs'
+// Panel /stan z zakładkami: sesja, Sonnet, agenci. Czyta zapisy z dysku, nie zużywa tokenów.
+import { pusty, dopisz, tokeny, ileTokenow, status, razem, ileTrwa } from '../scripts/podglad.mjs'
 
-const PANEL = 'cyberiada-sonnet'
 const STAN = 'cyberiada-stan'
 const PORCJA = 2 * 1024 * 1024
 
@@ -35,12 +34,13 @@ async function doczytaj($, s, plik) {
   return zmiana
 }
 
-// Panel /stan: wszystko od włączenia Claude'a, także po /clear i powrocie do innej rozmowy.
+// Wszystko od włączenia Claude'a, także po /clear i powrocie do innej rozmowy.
 let start = 0
 const glowne = new Map(), agenci = new Map(), sonnety = new Map() // plik -> stan
 let teczka = '' // zapis rozmowy otwartej teraz
 let uzycie = null
 let stanOtwarty = false
+let zakladka = 'sesja'
 let liczy = false
 async function odswiezStan($) {
   if (!stanOtwarty || liczy) return
@@ -96,7 +96,11 @@ async function odswiez($) {
     }
     if (zmiana && !pierwszy && s.stan === 'pracuje' && !otwarty) {
       otwarty = true
-      await $.ui.open({ id: PANEL, title: 'Sonnet', columns: 44 })
+      if (!stanOtwarty) {
+        zakladka = 'sonnet'
+        stanOtwarty = true
+        await $.ui.open({ id: STAN, title: 'Stan', columns: 48 })
+      }
     }
   } finally { zajety = false }
 }
@@ -137,41 +141,81 @@ async function wroc($, cwd) {
   }
 }
 
+const ZAKLADKI = [['sesja', 'Sesja'], ['sonnet', 'Sonnet'], ['agenci', 'Agenci']]
+
 function rysujStan($, e) {
-  const { Box, Text } = $.ui.resolve(e)
+  const { Box, Text, Button } = $.ui.resolve(e)
   const szer = Math.max(20, e.props.bodyColumns || 44)
   const linia = (t, p = {}) => Text({ ...p, children: [t.length > szer ? t.slice(0, szer - 1) + '…' : t] })
-  const naglowek = t => linia(t, { weight: 'bold' })
-  const cicho = t => linia(t, { dimColor: true })
-  if (!uzycie) return Box({ flexDirection: 'column', children: [cicho('Liczę…')] })
+  const w = { linia, naglowek: t => linia(t, { weight: 'bold' }), cicho: t => linia(t, { dimColor: true }), wysokosc: (e.props.scroll?.bodyRows || 24) - 2 }
+  const guziki = ZAKLADKI.map(([key, label], i) => Button({
+    key, label, hotkey: String(i + 1),
+    ...(key === zakladka ? { variant: 'primary' } : { dimColor: true }),
+    onPress: () => { zakladka = key; $.ui.invalidate('ui.render') },
+  }))
+  const tresc = { sesja: trescSesji, sonnet: trescSonneta, agenci: trescAgentow }[zakladka](w)
+  return Box({ flexDirection: 'column', children: [Box({ flexDirection: 'row', gap: 1, children: guziki }), linia(' '), ...tresc] })
+}
+
+function trescSesji({ linia, naglowek, cicho, wysokosc }) {
+  if (!uzycie) return [cicho('Liczę…')]
   const g = razem([...glowne.values()]), a = razem([...agenci.values()]), o = razem([...sonnety.values()])
   const pliki = [...new Set([...g.pliki, ...a.pliki, ...o.pliki])]
-  const usd = x => `${x.usd.toFixed(2)} USD${x.pewny ? '' : ' + nieznany model'}`
   const proc = k => uzycie.rateLimits.find(x => x.kind === k)?.percentUsed
   const limity = [['5 h', proc('five_hour')], ['tydzień', proc('seven_day')]].filter(x => x[1] !== undefined).map(([n, p]) => `${n} ${Math.round(p)}%`)
   const c = uzycie.context, kroki = glowne.get(teczka)?.kroki || []
-  const wiersze = Math.max(3, (e.props.scroll?.bodyRows || 24) - 17)
-  return Box({
-    flexDirection: 'column',
-    children: [
-      naglowek(`Od włączenia: ${ileTrwa(teraz - start)}`),
-      linia(`Twoje polecenia: ${g.polecenia}`),
+  return [
+    naglowek(`Od włączenia: ${ileTrwa(teraz - start)}`),
+    linia(`Twoje polecenia: ${g.polecenia}`),
+    linia(' '),
+    naglowek(`Tokeny razem: ${ileTokenow(g.tokeny + a.tokeny + o.tokeny)}`),
+    cicho(`ta rozmowa ${ileTokenow(g.tokeny)}`),
+    cicho(`Sonnet ${ileTokenow(o.tokeny)}`),
+    cicho(`agenci ${ileTokenow(a.tokeny)}`),
+    cicho(`w tym z cache ${ileTokenow(g.cache + a.cache + o.cache)}`),
+    linia(' '),
+    linia(`Kontekst: ${Math.round((c.tokens || 0) / 1000)} tys. tokenów`),
+    linia(`Limity: ${limity.join(' · ') || 'brak danych'}`),
+    linia(' '),
+    naglowek(`Zmienione pliki: ${pliki.length}`),
+    cicho(pliki.slice(-4).join(', ') || 'bez zmian'),
+    linia(' '),
+    naglowek('Ostatnie kroki'),
+    ...(kroki.length ? kroki.slice(-Math.max(3, wysokosc - 16)).map(cicho) : [cicho('brak')]),
+  ]
+}
+
+function trescSonneta({ linia, naglowek, cicho, wysokosc }) {
+  if (!zapis) return [cicho('Sonnet nie ma jeszcze zadania.')]
+  const st = status(s, teraz)
+  const pliki = [...s.pliki]
+  return [
+    linia(st.tekst, { color: st.kolor, weight: 'bold' }),
+    linia(s.zadanie || 'brak zadania'),
+    cicho(`kontekst ${Math.round(s.kontekst / 1000)} tys. · zużyte ${ileTokenow(tokeny(s).tokeny)}`),
+    linia(' '),
+    naglowek(`Pliki: ${pliki.length}`),
+    cicho(pliki.slice(-4).join(', ') || 'bez zmian'),
+    linia(' '),
+    naglowek('Ostatnie kroki'),
+    ...s.kroki.slice(-Math.max(3, wysokosc - 8)).map((t, i, l) => linia(t, { dimColor: i < l.length - 1 })),
+  ]
+}
+
+// Najnowsi na górze, po 5 wierszy na agenta.
+function trescAgentow({ linia, cicho, wysokosc }) {
+  const lista = [...agenci.values()].filter(a => a.ostatnio).sort((a, b) => b.ostatnio - a.ostatnio)
+  if (!lista.length) return [cicho('Od włączenia nie było agentów.')]
+  return lista.slice(0, Math.max(1, Math.floor(wysokosc / 5))).flatMap(a => {
+    const gotowy = a.stan === 'gotowy', st = status(a, teraz)
+    const model = [...a.odpowiedzi.values()].pop()?.message.model?.match(/haiku|sonnet|opus|fable/)?.[0] || 'agent'
+    return [
+      linia(`${model}: ${gotowy ? 'skończył' : st.tekst}`, { color: st.kolor, weight: 'bold' }),
+      linia(a.zadanie || 'brak opisu'),
+      cicho(`zużyte ${ileTokenow(tokeny(a).tokeny)} · kroki ${a.kroki.length}`),
+      cicho(a.kroki.at(-1) || 'zaczyna'),
       linia(' '),
-      naglowek(`Koszt razem: ${(g.usd + a.usd + o.usd).toFixed(2)} USD`),
-      cicho(`ta rozmowa ${usd(g)}`),
-      cicho(`Sonnet ${usd(o)}`),
-      cicho(`agenci ${usd(a)}`),
-      linia(' '),
-      linia(`Kontekst: ${Math.round((c.tokens || 0) / 1000)} tys. tokenów`),
-      linia(`Limity: ${limity.join(' · ') || 'brak danych'}`),
-      linia(`Sonnet: ${zapis ? status(s, teraz).tekst : 'nie ma jeszcze zadania'}`),
-      linia(' '),
-      naglowek(`Zmienione pliki: ${pliki.length}`),
-      cicho(pliki.slice(-4).join(', ') || 'bez zmian'),
-      linia(' '),
-      naglowek('Ostatnie kroki'),
-      ...(kroki.length ? kroki.slice(-wiersze).map(cicho) : [cicho('brak')]),
-    ],
+    ]
   })
 }
 
@@ -184,8 +228,7 @@ export function register(on) {
     if (e.isInteractive !== false) $.clock.every(3000, async () => { await odswiez($); await odswiezStan($) })
     if (e.isInteractive && e.surface === 'terminal') $.clock.after(100, () => wroc($, e.cwd))
     try {
-      await $.command.register({ name: 'sonnet', description: 'Podgląd pracy Sonneta (cyberiada)', immediate: true })
-      await $.command.register({ name: 'stan', description: 'Stan całej sesji od włączenia: czas, koszt, limity, pliki (cyberiada)', immediate: true })
+      await $.command.register({ name: 'stan', description: 'Stan od włączenia: sesja, Sonnet i agenci w zakładkach (cyberiada)', immediate: true })
     } catch (b) { $.ui.log(`komendy cyberiady: ${b.message}`) }
     return next(e)
   })
@@ -205,46 +248,13 @@ export function register(on) {
     return next(e)
   })
 
-  on('command.run', { command: 'sonnet' }, async $ => {
-    otwarty = true
-    await $.ui.open({ id: PANEL, title: 'Sonnet', focus: true, closeOnEscape: true, columns: 44 })
-    await odswiez($)
-    return {}
-  })
-
   on('command.run', { command: 'stan' }, async $ => {
     stanOtwarty = true
-    await $.ui.open({ id: STAN, title: 'Stan sesji', focus: true, closeOnEscape: true, columns: 48 })
+    await $.ui.open({ id: STAN, title: 'Stan', focus: true, closeOnEscape: true, columns: 48 })
     await odswiez($)
     await odswiezStan($)
     return {}
   })
 
-  on('ui.render', { component: 'Pane' }, async ($, e, next) => {
-    if (e.requestId === STAN) return rysujStan($, e)
-    if (e.requestId !== PANEL) return next(e)
-    const { Box, Text } = $.ui.resolve(e)
-    const szer = Math.max(20, e.props.bodyColumns || 40)
-    const utnij = t => (t.length > szer ? t.slice(0, szer - 1) + '…' : t)
-    const linia = (t, p = {}) => Text({ ...p, children: [utnij(t)] })
-    if (!zapis) return Box({ flexDirection: 'column', children: [linia('Sonnet nie ma jeszcze zadania.', { dimColor: true })] })
-    const st = status(s, teraz)
-    const k = koszt(s)
-    const pliki = [...s.pliki]
-    const wiersze = Math.max(3, (e.props.scroll?.bodyRows || 16) - 9)
-    return Box({
-      flexDirection: 'column',
-      children: [
-        linia(st.tekst, { color: st.kolor, weight: 'bold' }),
-        linia(s.zadanie || 'brak zadania'),
-        linia(`kontekst ${Math.round(s.kontekst / 1000)} tys. · ${k.usd.toFixed(2)} USD${k.pewny ? '' : ' + nieznany model'}`, { dimColor: true }),
-        linia(' '),
-        linia(`Pliki: ${pliki.length}`, { weight: 'bold' }),
-        linia(pliki.slice(-4).join(', ') || 'bez zmian', { dimColor: true }),
-        linia(' '),
-        linia('Ostatnie kroki', { weight: 'bold' }),
-        ...s.kroki.slice(-wiersze).map((t, i, l) => linia(t, { dimColor: i < l.length - 1 })),
-      ],
-    })
-  })
+  on('ui.render', { component: 'Pane' }, async ($, e, next) => (e.requestId === STAN ? rysujStan($, e) : next(e)))
 }

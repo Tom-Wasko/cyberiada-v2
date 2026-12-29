@@ -55,9 +55,20 @@ export function dopisz(s, tekst) {
   return s;
 }
 
-export function koszt(s) {
-  const w = policz([...s.odpowiedzi.values()]);
-  return { usd: w.usd, pewny: !w.nieznane.length };
+// Wszystkie tokeny razem z ponownym czytaniem rozmowy z cache, które jest osobno w `cache`.
+export function tokeny(s) {
+  const suma = { tokeny: 0, cache: 0 };
+  for (const m of policz([...s.odpowiedzi.values()]).modele) {
+    suma.tokeny += m.wejscie + m.zapis5m + m.zapis1h + m.odczyt + m.wyjscie;
+    suma.cache += m.odczyt;
+  }
+  return suma;
+}
+
+export function ileTokenow(n) {
+  if (n < 1000) return String(n);
+  if (n < 999500) return `${Math.round(n / 1000)} tys.`;
+  return `${(n / 1e6).toFixed(1).replace('.', ',')} mln`;
 }
 
 // Suma kilku zapisów. Ta sama odpowiedź w dwóch plikach (np. po /branch) liczy się raz.
@@ -69,7 +80,7 @@ export function razem(lista) {
     for (const p of s.pliki) pliki.add(p);
     polecenia += s.polecenia;
   }
-  return { odpowiedzi, pliki, polecenia, ...koszt({ odpowiedzi }) };
+  return { odpowiedzi, pliki, polecenia, ...tokeny({ odpowiedzi }) };
 }
 
 export function ileTrwa(ms) {

@@ -40,7 +40,8 @@ export function ustawienia() {
 export function projekt(cwd = process.cwd()) {
   let dir = path.resolve(cwd);
   for (let d = dir; ; d = path.dirname(d)) {
-    if (['.git', '.cyberiada'].some(n => fs.existsSync(path.join(d, n)))) { dir = d; break; }
+    // Folder .cyberiada to dane w katalogu domowym, a nie znacznik projektu.
+    if (fs.existsSync(path.join(d, '.git')) || fs.statSync(path.join(d, '.cyberiada'), { throwIfNoEntry: false })?.isFile()) { dir = d; break; }
     if (path.dirname(d) === d) break;
   }
   try { dir = fs.realpathSync.native(dir); } catch { /* katalog mógł zniknąć */ }

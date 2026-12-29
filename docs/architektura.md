@@ -1,0 +1,89 @@
+# Architektura cyberiady v2
+
+Nakładka na Claude Code: duet Opus + Sonnet, oszczędzanie tokenów, profil użytkownika. Repozytorium jest zarazem źródłem pluginów (`.claude-plugin/marketplace.json`), a sam plugin leży w `plugin/` (opis w `plugin/.claude-plugin/plugin.json`).
+
+## Hooks
+
+| Plik | Co robi |
+|---|---|
+| `plugin/hooks/hooks.json` | ładuje moduł `register.js`; na `SessionStart` i `PostModelSwitch` uruchamia `session-start.mjs` |
+| `plugin/hooks/register.js` | panel `/stan` z zakładkami Sesja, Sonnet i Agenci (tokeny z zapisów sesji), powiadomienia o Sonnecie, podpowiedź o `/clear`, powrót do ostatniej rozmowy |
+
+## Skrypty (`plugin/scripts/`)
+
+| Skrypt | Rola | Kto go używa |
+|---|---|---|
+| `session-start.mjs` | składa kontekst sesji (zasady, preferencje, profil, rola, notatki, propozycje), zapisuje ID Sonneta, tworzy skróty w `bin/` | hooki |
+| `duet.mjs` | `ensure`: znajduje, wznawia albo otwiera Sonneta w karcie Windows Terminal; `status`: sprawdza | Opus |
+| `profil.mjs` | wpisy profilu, licznik nawyków, propozycje, analiza historii przez Haiku | Opus (przez `bin/`), `session-start.mjs`, instalator |
+| `preferencje.mjs` | zamienia odpowiedzi z instalatora na zasady tekstowe | `session-start.mjs` |
+| `rozmowa.mjs` | pamięta ostatnią rozmowę w folderze (`zapisz`, `zapomnij`, `znajdz`) | `register.js` |
+| `projekt.mjs` | wypisuje katalog danych projektu | `register.js` |
+| `podglad.mjs` | przyrostowo czyta zapis sesji i składa stan do paneli | `register.js`, `statusline.mjs` |
+| `licz.mjs` | cennik i liczenie zużycia, bez importów Node | `zuzycie.mjs`, `podglad.mjs` |
+| `zuzycie.mjs` | wiersz poleceń: tokeny i koszt sesji razem z podagentami | użytkownik |
+| `statusline.mjs` | pasek pod rozmową: kreski, limity z prognozą, git, Sonnet | Claude Code (`statusLine` w `settings.json`) |
+| `wersja.mjs` | przełącznik v1/v2 i zgoda na duet | instalator, użytkownik |
+| `wspolne.mjs` | ścieżki, JSON, ustawienia, rozpoznanie projektu | pozostałe skrypty, instalator |
+
+## Role i agenci
+
+| Plik | Treść | Kiedy trafia do sesji |
+|---|---|---|
+| `plugin/roles/wspolne.md` | zasady oszczędzania i zadawania pytań | przy starcie, bez zmiany modelu w trakcie |
+| `plugin/roles/profil.md` | jak uczyć się użytkownika | główna sesja, gdy pamięć nie jest wyłączona |
+| `plugin/roles/opus.md` | planowanie i zlecanie zadań | sesja na Opusie, gdy duet jest włączony |
+| `plugin/roles/sonnet.md` | wykonawca zadań | sesja z `CYBERIADA_ROLA=sonnet` |
+| `plugin/agents/drobiazg.md` | agent na Haiku do prostych zadań, działa w tle | narzędzie Agent |
+
+## Przepływ danych
+
+| Od | Do | Co i którędy |
+|---|---|---|
+| `ustawienia.json`, `profil.md`, `notatki.md` | sesja | `session-start.mjs` dodaje je do kontekstu |
+| Sonnet | `duet.json` | przy starcie zapisuje `sessionId` i ścieżkę zapisu sesji |
+| Opus | Sonnet | `duet.mjs ensure` zwraca nazwę, zadanie idzie przez `SendMessage`, a odpowiedź tą samą drogą |
+| `duet.json` i zapis Sonneta | `/stan`, zakładka Sonnet | `register.js` co 3 s doczytuje nowe wiersze przez `podglad.mjs` |
+| zapisy rozmów, agentów i Sonneta | `/stan`, zakładki Sesja i Agenci | to samo, sumowane od włączenia Claude'a |
+| pierwsza wiadomość w rozmowie | `rozmowy/` | `register.js` zapisuje ID; `/clear` je usuwa |
+| `history.jsonl` Claude Code | `nawyki.json`, `propozycje.json` | `profil.mjs` czyta tylko nowe wiersze |
+| `history.jsonl` po cenzurze | Haiku, potem `profil.md` i `propozycje.json` | `profil.mjs analizuj`: drobne wpisy zapisuje, o resztę pyta; `session-start.mjs` uruchamia go w tle co 150 wiadomości |
+
+Sesje uruchomione przez SDK lub `claude -p` nie dostają kontekstu z `session-start.mjs`. Wznowiona sesja, która ma już zasady w zapisie, nie dostaje ich drugi raz. Sonnet dostaje tylko zasady, swoją rolę i notatki.
+
+Duet otwiera świeżą sesję Sonneta zamiast wznawiać, gdy od ostatniej odpowiedzi minęło ponad 60 minut i kontekst przekracza 100 000 tokenów (domyślnie, `swiezaSesja`).
+
+## Dane w `~/.cyberiada`
+
+Katalog można zmienić zmienną `CYBERIADA_HOME`. Nic z niego nie należy do repozytorium.
+
+| Ścieżka | Zawartość |
+|---|---|
+| `ustawienia.json` | odpowiedzi z instalatora i nadpisania domyślnych |
+| `profil.md` | profil użytkownika, można edytować ręcznie |
+| `nawyki.json` | liczniki komend i zwrotów, pozycja w historii |
+| `propozycje.json` | pytania do użytkownika i odpowiedzi |
+| `bin/duet.mjs`, `bin/profil.mjs` | stałe adresy skryptów, niezależne od wersji pluginu |
+| `rozmowy/<skrót>.json` | ostatnia rozmowa w folderze |
+| `projekty/<nazwa-skrót>/notatki.md` | trwałe ustalenia (do kontekstu trafia pierwsze 6000 znaków) |
+| `projekty/<nazwa-skrót>/duet.json`, `sonnet-settings.json`, `start.lock` | stan duetu i blokada podwójnego startu |
+| `projekty/<nazwa-skrót>/opusy.json` | procesy pracujące na Opusie |
+| `archiwum-v1/` | `stan.json`, kopie `settings.json` i odłożone wpisy z `~/.claude` |
+
+Projekt to najbliższy katalog nadrzędny (lub bieżący) zawierający `.git` albo plik `.cyberiada` (folder o tej nazwie się nie liczy), a bez nich bieżący.
+
+## Instalator
+
+`instaluj.bat` sprawdza, czy jest Node, i uruchamia `instaluj.mjs`. Wymagane: Node 20.11+ i Claude Code 2.1.296+.
+
+| Wywołanie | Działanie |
+|---|---|
+| `node instaluj.mjs` | pytania, zapis `ustawienia.json`, instalacja pluginu, włączenie v2 (albo odświeżenie, gdy już działa) |
+| `--domyslne` | to samo bez pytań: zapisane lub domyślne odpowiedzi |
+| `--aktualizuj` | `git pull --ff-only`, aktualizacja pluginu, odświeżenie ustawień |
+| `--odinstaluj` | powrót do v1 i usunięcie pluginu; profil i notatki zostają |
+| `--bez-pluginu` | pomija polecenia `claude plugin` i pierwszą analizę |
+
+Przełączenie na v2 (`wersja.mjs`) kopiuje `settings.json`, zapamiętuje zmieniane klucze, przenosi wskazane wpisy do archiwum, ustawia pasek, próg streszczania, plugin i ewentualnie jedną regułę uprawnień dla `duet.mjs ensure`. `wersja.mjs v1` to odwraca.
+
+Pasek działa z folderu repozytorium, więc nie należy go usuwać.

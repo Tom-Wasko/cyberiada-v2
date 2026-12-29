@@ -34,9 +34,9 @@ export const PYTANIA = [
   { k: 'analiza', p: 'Czy Haiku może co jakiś czas analizować Twoje wiadomości, żeby poznać Twój styl? Hasła i kontakty są wycinane, a treść trafia do Anthropic jak zwykła rozmowa.', o: [
     ['tak', 'Tak, także dotychczasową historię', { analiza: true }], ['nie', 'Nie', { analiza: false }]], d: 1, gdy: u => u.pamiec !== 'brak' },
   { k: 'pasek', p: 'Pasek pod rozmową:', o: [
-    ['pelny', 'Model, kontekst, limit 5 h i tygodniowy', { pasek: ['model', 'kontekst', 'limit5h', 'limitTyg'] }],
+    ['pelny', 'Dwa wiersze: model, kontekst i limity, a pod nimi szczegóły, git i Sonnet', { pasek: ['model', 'kontekst', 'limit5h', 'limitTyg', 'szczegoly'] }],
     ['krotki', 'Kontekst i limit 5 h', { pasek: ['kontekst', 'limit5h'] }],
-    ['wszystko', 'Także katalog i koszt sesji', { pasek: ['katalog', 'model', 'kontekst', 'limit5h', 'limitTyg', 'koszt'] }],
+    ['jeden', 'Jeden wiersz: model, kontekst i limity', { pasek: ['model', 'kontekst', 'limit5h', 'limitTyg'] }],
     ['nie', 'Zostaw mój obecny pasek', { pasek: [] }]], d: 0 },
   { k: 'autocompact', p: 'Kiedy streszczać długą rozmowę?', o: [
     ['200', 'Przy 200 tys. tokenów (zalecane)', { autocompact: 200000 }], ['150', 'Przy 150 tys., oszczędniej, ale częściej', { autocompact: 150000 }],

@@ -1,9 +1,9 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 const PANE = {
-  plugin: 'cyberiada', component: 'Pane', requestId: 'cyberiada-sonnet', surface: 'terminal',
+  plugin: 'cyberiada', component: 'Pane', requestId: 'cyberiada-stan', surface: 'terminal',
   viewport: { columns: 160, rows: 40 },
-  props: { title: 'Sonnet', isFocused: false, bodyColumns: 44, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
+  props: { title: 'Stan', isFocused: false, bodyColumns: 44, placement: 'dock', scroll: { offset: 0, bodyRows: 30 }, view: {} },
 } as const
 
 const wiersz = (o: object) => JSON.stringify(o) + '\n'
@@ -43,7 +43,7 @@ function scena(on: any, env: Record<string, string> = {}) {
   return p
 }
 
-test('panel pokazuje zadanie, plik i koszt, a nowe wiersze dochodzą', async ($, on) => {
+test('panel pokazuje zadanie, plik i tokeny, a nowe wiersze dochodzą', async ($, on) => {
   const p = scena(on)
   p.tekst = zadanie
   await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
@@ -55,7 +55,7 @@ test('panel pokazuje zadanie, plik i koszt, a nowe wiersze dochodzą', async ($,
   const ui = await $.ui.mount(PANE)
   expect(await ui.find({ type: 'Text', text: /^pracuje$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^Zażółć licznik$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /1\.00 USD/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /zużyte 101 tys\./ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^zapis żółw\.mjs$/ })).toBeDefined()
   expect(p.otwarcia).toBe(1)
   await ui.unmount()
@@ -101,10 +101,15 @@ test('/stan sumuje rozmowę, Sonneta i agentów od włączenia', async ($, on) =
   p.tekst = zadanie + krok + wiersz({ type: 'user', timestamp: '1970-01-01T00:00:03Z', message: { role: 'user', content: 'zrób to' } })
   await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
   await $.command.run({ command: 'stan', args: '' } as any)
-  const ui = await $.ui.mount({ ...PANE, requestId: 'cyberiada-stan' } as any)
+  const ui = await $.ui.mount(PANE)
   expect(await ui.find({ type: 'Text', text: /polecenia: 1/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /Koszt razem: 3\.0/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Tokeny razem: 303 tys\./ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /Zmienione pliki: 1/ })).toBeDefined()
+  await ui.press({ key: 'agenci' })
+  expect(await ui.find({ type: 'Text', text: /^sonnet: pracuje$/ })).toBeDefined()
+  await ui.press({ key: 'sonnet' })
+  expect(await ui.find({ type: 'Text', text: /^Pliki: 1$/ })).toBeDefined()
+  expect(p.komendy.join()).toBe('stan')
   await ui.unmount()
 })
 

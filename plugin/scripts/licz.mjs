@@ -1,4 +1,4 @@
-// Czyste liczenie kosztu, bez importów Node: używa go też panel /sonnet, który działa poza Node.
+// Czyste liczenie kosztu, bez importów Node: używa go też panel /stan, który działa poza Node.
 
 // USD za 1 mln tokenów.
 const OPUS = { wejscie: 4, zapis5m: 5, zapis1h: 8, odczyt: 0.20, wyjscie: 20 };

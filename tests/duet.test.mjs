@@ -30,3 +30,11 @@ test('podkatalog należy do tego samego projektu', () => {
   assert.equal(projekt(d).id, projekt(path.join(d, 'src/a')).id);
   assert.match(projekt(d).slug, /^zolty-projekt/);
 });
+
+test('plik .cyberiada wydziela projekt wewnątrz repo', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mono-')), a = path.join(d, 'a');
+  fs.mkdirSync(path.join(d, '.git')); fs.mkdirSync(a);
+  assert.equal(projekt(a).id, projekt(d).id);
+  fs.writeFileSync(path.join(a, '.cyberiada'), '');
+  assert.notEqual(projekt(a).id, projekt(d).id);
+});

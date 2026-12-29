@@ -36,11 +36,11 @@ export function ustawienia() {
   };
 }
 
-// Projekt = najbliższy katalog z .git, a bez gita bieżący katalog.
+// Projekt = najbliższy katalog z .git albo plikiem .cyberiada (kilka projektów w jednym repo), inaczej bieżący.
 export function projekt(cwd = process.cwd()) {
   let dir = path.resolve(cwd);
   for (let d = dir; ; d = path.dirname(d)) {
-    if (fs.existsSync(path.join(d, '.git'))) { dir = d; break; }
+    if (['.git', '.cyberiada'].some(n => fs.existsSync(path.join(d, n)))) { dir = d; break; }
     if (path.dirname(d) === d) break;
   }
   try { dir = fs.realpathSync.native(dir); } catch { /* katalog mógł zniknąć */ }

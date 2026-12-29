@@ -28,13 +28,14 @@ test('same Entery: ostrożne domyślne, własne reguły zostają', () => {
 
 test('wybory, zmiana odpowiedzi i pełny powrót', () => {
   const t = dom(), przed = t.s();
-  let r = t.run('1\n1\n1\n1\n2\n4\n4\n2\n2\n');
+  let r = t.run('1\n2\n1\n1\n1\n2\n4\n4\n2\n2\n');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.deepEqual([t.u().github, t.u().tempo, t.u().pamiec, t.u().pasek.length, t.u().autocompact], ['push', 'kroki', 'brak', 0, 150000]);
+  assert.equal(t.u().powrot, false);
   assert.equal(t.s().permissions.allow.length, 1);
   assert.equal(t.s().statusLine.command, 'moj');
   assert.equal(t.regula(), false);
-  r = t.run('3\n\n\n\n\n\n1\n\n');
+  r = t.run('3\n\n\n\n\n\n\n1\n\n');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(t.u().tempo, 'kroki', 'Enter zachowuje poprzednią odpowiedź');
   assert.equal(t.s().permissions, undefined);

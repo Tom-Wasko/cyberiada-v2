@@ -4,7 +4,9 @@ Nakładka na Claude Code, która pomaga prowadzić projekty, pilnuje zużycia to
 
 ## Co robi
 - **Duet:** Opus planuje i odpowiada za wynik, a duże kawałki pracy może oddać stałemu Sonnetowi w osobnej karcie. Sonnet pamięta projekt także po zamknięciu karty.
-- **Podgląd:** `/sonnet` pokazuje obok rozmowy, co robi Sonnet, które pliki zmienia i ile to kosztuje. `/obok` ustawia terminal po lewej, a Chrome po prawej.
+- **Podgląd:** `/sonnet` pokazuje obok rozmowy, co robi Sonnet, które pliki zmienia i ile to kosztuje. Krótkie powiadomienie da znać, gdy skończy albo utknie.
+- **Stan sesji:** `/stan` pokazuje czas, koszt, limity i zmienione pliki od włączenia Claude'a, razem z Sonnetem i agentami.
+- **Powrót do rozmowy:** samo `claude` w folderze otwiera ostatnią rozmowę z tego folderu. Nową zaczyna `/clear`.
 - **Oszczędzanie:** krótkie zasady dla Claude'a, streszczanie długich rozmów i podpowiedź, kiedy opłaca się `/clear`.
 - **Personalizacja:** lokalny profil z Twoim stylem i sposobem pracy. Przed większymi zmianami Claude pyta o zgodę.
 - **Pasek:** model, kontekst, limit 5 h i tygodniowy.

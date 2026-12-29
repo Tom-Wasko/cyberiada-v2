@@ -1,7 +1,8 @@
 // Czyta zapis sesji Sonneta przyrostowo i składa z niego stan do panelu. Bez importów Node.
 import { policz } from './licz.mjs';
 
-export const pusty = () => ({ pozycja: 0, odpowiedzi: new Map(), kroki: [], pliki: new Set(), zadanie: '', stan: 'gotowy', ostatnio: 0, kontekst: 0 });
+// od: pomija wiersze starsze niż ten czas; agent: zapis podagenta.
+export const pusty = (od = 0, agent = false) => ({ od, agent, polecenia: 0, pozycja: 0, odpowiedzi: new Map(), kroki: [], pliki: new Set(), zadanie: '', stan: 'gotowy', ostatnio: 0, kontekst: 0 });
 
 const nazwaPliku = p => String(p || '').split(/[\\/]/).pop();
 const skroc = t => String(t || '').replace(/\s+/g, ' ').trim();
@@ -27,12 +28,16 @@ export function dopisz(s, tekst) {
   for (const linia of tekst.split('\n')) {
     if (!linia.includes('"type":"assistant"') && !linia.includes('"type":"user"')) continue;
     let w; try { w = JSON.parse(linia); } catch { continue; }
-    if (w.isSidechain || w.isMeta || !w.message) continue;
+    if ((w.isSidechain && !s.agent) || w.isMeta || w.isCompactSummary || !w.message) continue;
+    if (s.od && !(Date.parse(w.timestamp) >= s.od)) continue;
     if (w.type !== 'assistant' && w.type !== 'user') continue;
     s.ostatnio = Date.parse(w.timestamp) || s.ostatnio;
     if (w.type === 'user') {
       const t = trescZadania(w.message.content);
-      if (t) { s.zadanie = t; s.stan = 'pracuje'; }
+      if (t) {
+        s.zadanie = t; s.stan = 'pracuje';
+        if (!JSON.stringify(w.message.content).includes('<cross-session-message')) s.polecenia++;
+      }
       continue;
     }
     const u = w.message.usage;
@@ -53,6 +58,23 @@ export function dopisz(s, tekst) {
 export function koszt(s) {
   const w = policz([...s.odpowiedzi.values()]);
   return { usd: w.usd, pewny: !w.nieznane.length };
+}
+
+// Suma kilku zapisów. Ta sama odpowiedź w dwóch plikach (np. po /branch) liczy się raz.
+export function razem(lista) {
+  const odpowiedzi = new Map(), pliki = new Set();
+  let polecenia = 0;
+  for (const s of lista) {
+    for (const [id, w] of s.odpowiedzi) odpowiedzi.set(id, w);
+    for (const p of s.pliki) pliki.add(p);
+    polecenia += s.polecenia;
+  }
+  return { odpowiedzi, pliki, polecenia, ...koszt({ odpowiedzi }) };
+}
+
+export function ileTrwa(ms) {
+  const min = Math.max(0, Math.floor(ms / 60000));
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
 // Od kilku minut bez ruchu: zwykle czeka na zgodę w swojej karcie.

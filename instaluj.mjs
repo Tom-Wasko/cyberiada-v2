@@ -22,8 +22,10 @@ export const PYTANIA = [
     ['tak', 'Tak, i może sam otwierać tę kartę (dodaje jedną regułę uprawnień)', { duet: true, zgodaDuet: true }],
     ['pytaj', 'Tak, ale otwarcie karty mogę musieć zatwierdzić', { duet: true, zgodaDuet: false }],
     ['nie', 'Nie, sam główny model', { duet: false, zgodaDuet: false }]], d: 1 },
+  { k: 'powrot', p: 'Co ma otwierać samo `claude` w folderze?', o: [
+    ['tak', 'Ostatnią rozmowę z tego folderu (nową zaczyna /clear)', { powrot: true }], ['nie', 'Zawsze nową rozmowę', { powrot: false }]], d: 0 },
   { k: 'github', p: 'Zapisywanie postępów w git i na GitHubie:', o: [
-    ['push', 'Commit i push po każdym etapie'], ['commit', 'Commit sam, push za moją zgodą'], ['nie', 'Tylko na moją prośbę']], d: 1 },
+    ['push', 'Commit i push po każdym etapie planu, poza planem pytaj'], ['commit', 'Commit sam, push za moją zgodą'], ['nie', 'Tylko na moją prośbę']], d: 1 },
   { k: 'podpis', p: 'Dopisek o Claude w commitach:', o: [['nie', 'Bez dopisku'], ['tak', 'Zostaw domyślny']], d: 0 },
   { k: 'dokumentacja', p: 'Dokumentacja projektów:', o: [['krotka', 'Tylko aktualny README'], ['pelna', 'Pełna, w folderze docs'], ['nie', 'Bez dokumentacji']], d: 0 },
   { k: 'tempo', p: 'Jak lubisz prowadzić projekt?', o: [['etapy', 'Duże etapy: plan, a potem Claude pracuje sam'], ['kroki', 'Małe kroki: funkcja po funkcji, decyduję o każdej']], d: 0 },

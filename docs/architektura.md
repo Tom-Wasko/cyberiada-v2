@@ -7,7 +7,7 @@ Nakładka na Claude Code: duet Opus + Sonnet, oszczędzanie tokenów, profil uż
 | Plik | Co robi |
 |---|---|
 | `plugin/hooks/hooks.json` | ładuje moduł `register.js`; na `SessionStart` i `PostModelSwitch` uruchamia `session-start.mjs` |
-| `plugin/hooks/register.js` | panel `/stan` z zakładkami Sesja, Sonnet i Agenci (tokeny z zapisów sesji), powiadomienia o Sonnecie, podpowiedź o `/clear`, powrót do ostatniej rozmowy |
+| `plugin/hooks/register.js` | panel `/stan` z zakładkami Sesja, Agenci (Opus, Sonnet, pozostali) i Zadania, powiadomienia o Sonnecie i limitach (80% i 95%), podpowiedź po wygaśnięciu cache, powrót do ostatniej rozmowy |
 
 ## Skrypty (`plugin/scripts/`)
 
@@ -22,7 +22,7 @@ Nakładka na Claude Code: duet Opus + Sonnet, oszczędzanie tokenów, profil uż
 | `podglad.mjs` | przyrostowo czyta zapis sesji i składa stan do paneli | `register.js`, `statusline.mjs` |
 | `licz.mjs` | cennik i liczenie zużycia, bez importów Node | `zuzycie.mjs`, `podglad.mjs` |
 | `zuzycie.mjs` | wiersz poleceń: tokeny i koszt sesji razem z podagentami | użytkownik |
-| `statusline.mjs` | pasek pod rozmową: kreski, limity z prognozą, git, Sonnet | Claude Code (`statusLine` w `settings.json`) |
+| `statusline.mjs` | pasek pod rozmową: kreski, limity z prognozą, pionowa linia, git, Sonnet | Claude Code (`statusLine` w `settings.json`) |
 | `wersja.mjs` | przełącznik v1/v2 i zgoda na duet | instalator, użytkownik |
 | `wspolne.mjs` | ścieżki, JSON, ustawienia, rozpoznanie projektu | pozostałe skrypty, instalator |
 
@@ -43,8 +43,9 @@ Nakładka na Claude Code: duet Opus + Sonnet, oszczędzanie tokenów, profil uż
 | `ustawienia.json`, `profil.md`, `notatki.md` | sesja | `session-start.mjs` dodaje je do kontekstu |
 | Sonnet | `duet.json` | przy starcie zapisuje `sessionId` i ścieżkę zapisu sesji |
 | Opus | Sonnet | `duet.mjs ensure` zwraca nazwę, zadanie idzie przez `SendMessage`, a odpowiedź tą samą drogą |
-| `duet.json` i zapis Sonneta | `/stan`, zakładka Sonnet | `register.js` co 3 s doczytuje nowe wiersze przez `podglad.mjs` |
+| `duet.json` i zapis Sonneta | `/stan`, zakładka Agenci | `register.js` co 3 s doczytuje nowe wiersze przez `podglad.mjs` |
 | zapisy rozmów, agentów i Sonneta | `/stan`, zakładki Sesja i Agenci | to samo, sumowane od włączenia Claude'a |
+| `zadania.md` projektu | `/stan`, zakładka Zadania; otwarte zadania na starcie sesji | listę prowadzi Claude według `roles/zadania.md`; polecenia w tle i budziki dochodzą z końca ostatniej tury (`classic.Stop`) |
 | pierwsza wiadomość w rozmowie | `rozmowy/` | `register.js` zapisuje ID; `/clear` je usuwa |
 | `history.jsonl` Claude Code | `nawyki.json`, `propozycje.json` | `profil.mjs` czyta tylko nowe wiersze |
 | `history.jsonl` po cenzurze | Haiku, potem `profil.md` i `propozycje.json` | `profil.mjs analizuj`: drobne wpisy zapisuje, o resztę pyta; `session-start.mjs` uruchamia go w tle co 150 wiadomości |

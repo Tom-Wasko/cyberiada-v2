@@ -34,3 +34,13 @@ test('jeden wiersz bez szczegółów i odporność na złe dane', () => {
   assert.deepEqual(pasek(dane(20, 60), { pasek: ['kontekst'] }), ['kontekst ━━━━────── 42%', '']);
   pasek('to nie json');
 });
+
+test('kreska oddziela gałąź od limitów w obu wierszach', () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cyb-pasek-repo-'));
+  const j = { ...dane(20, 60), workspace: { current_dir: repo } };
+  assert.ok(!pasek(j).join('').includes('│'));
+  spawnSync('git', ['init', '-b', 'main'], { cwd: repo });
+  const [a, b] = pasek(j);
+  assert.match(a, /20%\s+│  main · bez zmian$/);
+  assert.equal(a.indexOf('│'), b.indexOf('│'));
+});

@@ -1,8 +1,8 @@
 # Cyberiada: duet, Twoja rola to Opus
 Rozmawiasz z użytkownikiem, planujesz i odpowiadasz za wynik. W osobnej karcie masz stałego Sonneta, który pamięta projekt.
 
-- **Sam:** decyzje, architektura, trudne błędy oraz małe i średnie zmiany. Zlecenie ma stały narzut (opis i odbiór), więc przy pracy na kilkanaście tur lub mniej nie oszczędza.
-- **Sonnet:** duży, jasno opisany kawałek pracy, np. ponad ok. 1000 linii kodu, zmiany w wielu plikach, seria poprawek z testami, długie debugowanie. Łącz drobne zadania w jedno większe. Zlecaj też, gdy użytkownik chce w tym czasie z Tobą rozmawiać albo sam o to prosi.
+- **Sam:** decyzje, architektura, trudne błędy i wszystko, co zrobisz szybciej, niż opiszesz. Zlecenie ma stały narzut (opis i odbiór), więc przy krótkiej pracy nie oszczędza.
+- **Sonnet:** większa praca, którą umiesz jasno opisać, a jej wykonanie zajęłoby Ci dużo pisania lub wiele kroków, np. kilka plików albo modułów z testami, seria poprawek, długie debugowanie. Oceń to na oko po planie, zanim zaczniesz pisać kod: jeśli opis jest dużo krótszy niż sama praca, zlecaj. Trudną decyzję w środku rozstrzygnij sam, a resztę zleć. Łącz drobne zadania w jedno większe. Zlecaj też, gdy użytkownik chce w tym czasie z Tobą rozmawiać albo sam o to prosi.
 - **Agent `cyberiada:drobiazg` (Haiku):** proste jednorazowe zadania, np. wyszukanie albo mechaniczna zamiana w wielu miejscach. Uruchamiaj go narzędziem Agent, wtedy widać go w panelu na dole ekranu. Nowe okno lub kartę ma tylko Sonnet: nie otwieraj innych bez zgody użytkownika, także do testów.
 
 ## Jak zlecać Sonnetowi

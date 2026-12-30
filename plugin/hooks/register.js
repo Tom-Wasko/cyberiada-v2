@@ -1,5 +1,5 @@
-// Panel /stan z zakładkami: sesja, Sonnet, agenci. Czyta zapisy z dysku, nie zużywa tokenów.
-import { pusty, dopisz, tokeny, ileTokenow, status, razem, ileTrwa } from '../scripts/podglad.mjs'
+// Panel /stan z zakładkami: sesja, agenci, zadania. Czyta zapisy z dysku, nie zużywa tokenów.
+import { pusty, dopisz, tokeny, ileTokenow, status, razem, ileTrwa, listaZadan } from '../scripts/podglad.mjs'
 
 const STAN = 'cyberiada-stan'
 const PORCJA = 2 * 1024 * 1024
@@ -42,6 +42,8 @@ let uzycie = null
 let stanOtwarty = false
 let zakladka = 'sesja'
 let liczy = false
+let zadania = listaZadan('') // zadania.md projektu
+let wTle = [], budziki = [] // stan z końca ostatniej tury
 async function odswiezStan($) {
   if (!stanOtwarty || liczy) return
   liczy = true
@@ -59,6 +61,7 @@ async function odswiezStan($) {
         for (const x of await $.fs.list(k)) if (x.name.endsWith('.jsonl')) await czytaj(agenci, `${k}/${x.name}`, true)
     }
     for (const plik of new Set([...sonnety.keys(), zapis])) await czytaj(sonnety, plik, false)
+    if (dane) zadania = listaZadan((await $.fs.exists(`${dane}/zadania.md`)) ? await $.fs.read(`${dane}/zadania.md`) : '')
     uzycie = await $.session.usage()
     teraz = await $.clock.now()
     $.ui.invalidate('ui.render')
@@ -97,7 +100,7 @@ async function odswiez($) {
     if (zmiana && !pierwszy && s.stan === 'pracuje' && !otwarty) {
       otwarty = true
       if (!stanOtwarty) {
-        zakladka = 'sonnet'
+        zakladka = 'agenci'
         stanOtwarty = true
         await $.ui.open({ id: STAN, title: 'Stan', columns: 48 })
       }
@@ -109,7 +112,6 @@ async function odswiez($) {
 export function podpowiedz(tokeny, ciepla) {
   const tys = Math.round((tokeny || 0) / 1000)
   if (tys >= 80 && !ciepla) return `Cache wygasł: następna wiadomość zapisze od nowa ok. ${tys} tys. tokenów. Nowy temat? Taniej po /clear`
-  if (tys >= 150) return `Długa rozmowa (${tys} tys. tokenów). Po skończonym zadaniu: /clear albo /compact`
   return undefined
 }
 
@@ -118,6 +120,23 @@ async function sprawdzKontekst($) {
   const u = await $.session.usage()
   const rada = podpowiedz(u.context.tokens, u.promptCache ? u.promptCache.isWarm : true)
   if (rada !== ostatniaRada) { ostatniaRada = rada; $.ui.status(rada) }
+}
+
+// Jeden dymek na próg. Po odnowieniu limitu procent spada i progi działają od nowa.
+const progi = {}
+function pilnujLimitow($, limity) {
+  for (const { kind, percentUsed, resetsAt } of limity || []) {
+    const nazwa = { five_hour: '5 h', seven_day: 'tygodnia' }[kind]
+    if (!nazwa) continue
+    const prog = percentUsed >= 95 ? 95 : percentUsed >= 80 ? 80 : 0
+    if (prog > (progi[kind] || 0)) {
+      const d = new Date(resetsAt || NaN), dwie = n => String(n).padStart(2, '0')
+      const dzien = kind === 'seven_day' ? `${dwie(d.getDate())}.${dwie(d.getMonth() + 1)} ` : ''
+      const kiedy = Number.isNaN(d.getTime()) ? '' : `. Odnowi się ${dzien}o ${d.getHours()}:${dwie(d.getMinutes())}`
+      $.ui.toast(`Limit ${nazwa}: zużyte ${Math.round(percentUsed)}%${kiedy}`, { timeoutMs: 8000 })
+    }
+    progi[kind] = prog
+  }
 }
 
 const rozmowa = ($, ...a) => $.process.run(['node', `${$.plugin.root}/scripts/rozmowa.mjs`, ...a])
@@ -141,7 +160,7 @@ async function wroc($, cwd) {
   }
 }
 
-const ZAKLADKI = [['sesja', 'Sesja'], ['sonnet', 'Sonnet'], ['agenci', 'Agenci']]
+const ZAKLADKI = [['sesja', 'Sesja'], ['agenci', 'Agenci'], ['zadania', 'Zadania']]
 
 function rysujStan($, e) {
   const { Box, Text, Button } = $.ui.resolve(e)
@@ -153,7 +172,7 @@ function rysujStan($, e) {
     ...(key === zakladka ? { variant: 'primary' } : { dimColor: true }),
     onPress: () => { zakladka = key; $.ui.invalidate('ui.render') },
   }))
-  const tresc = { sesja: trescSesji, sonnet: trescSonneta, agenci: trescAgentow }[zakladka](w)
+  const tresc = { sesja: trescSesji, agenci: trescAgentow, zadania: trescZadan }[zakladka](w)
   return Box({ flexDirection: 'column', children: [Box({ flexDirection: 'row', gap: 1, children: guziki }), linia(' '), ...tresc] })
 }
 
@@ -185,38 +204,54 @@ function trescSesji({ linia, naglowek, cicho, wysokosc }) {
   ]
 }
 
-function trescSonneta({ linia, naglowek, cicho, wysokosc }) {
-  if (!zapis) return [cicho('Sonnet nie ma jeszcze zadania.')]
+const modelZ = (a, brak) => [...a.odpowiedzi.values()].pop()?.message.model?.match(/haiku|sonnet|opus|fable/)?.[0] || brak
+const duza = t => t[0].toUpperCase() + t.slice(1)
+
+// Kto co robi: główna rozmowa, Sonnet z duetu, a niżej wszyscy pozostali, najnowsi na górze.
+function trescAgentow({ linia, naglowek, cicho, wysokosc }) {
+  const zuzycie = a => `zużyte ${ileTokenow(tokeny(a).tokeny)} · kontekst ${Math.round(a.kontekst / 1000)} tys.`
+  const g = glowne.get(teczka), pracuje = g?.stan === 'pracuje'
+  const opus = [
+    linia(`${duza(g ? modelZ(g, 'opus') : 'opus')}: ${pracuje ? 'pracuje' : 'czeka na Ciebie'}`, { color: pracuje ? 'cyan' : 'green', weight: 'bold' }),
+    ...(g?.ostatnio ? [linia(g.zadanie || 'ta rozmowa'), cicho(zuzycie(g)), cicho(g.kroki.at(-1) || 'bez kroków')] : [cicho('jeszcze nic nie robił')]),
+  ]
   const st = status(s, teraz)
-  const pliki = [...s.pliki]
+  const sonnet = zapis
+    ? [linia(`Sonnet: ${st.tekst}`, { color: st.kolor, weight: 'bold' }), linia(s.zadanie || 'brak zadania'), cicho(`${zuzycie(s)} · pliki ${s.pliki.size}`), ...s.kroki.slice(-3).map(cicho)]
+    : [naglowek('Sonnet'), cicho('nie ma jeszcze zadania')]
+  const inni = [...agenci.values()].filter(a => a.ostatnio).sort((a, b) => b.ostatnio - a.ostatnio)
+  const wolne = Math.max(1, Math.floor((wysokosc - opus.length - sonnet.length - 4) / 2))
   return [
-    linia(st.tekst, { color: st.kolor, weight: 'bold' }),
-    linia(s.zadanie || 'brak zadania'),
-    cicho(`kontekst ${Math.round(s.kontekst / 1000)} tys. · zużyte ${ileTokenow(tokeny(s).tokeny)}`),
-    linia(' '),
-    naglowek(`Pliki: ${pliki.length}`),
-    cicho(pliki.slice(-4).join(', ') || 'bez zmian'),
-    linia(' '),
-    naglowek('Ostatnie kroki'),
-    ...s.kroki.slice(-Math.max(3, wysokosc - 8)).map((t, i, l) => linia(t, { dimColor: i < l.length - 1 })),
+    ...opus, linia(' '), ...sonnet, linia(' '),
+    naglowek(`Pozostali: ${inni.length}`),
+    ...(inni.length ? [] : [cicho('nikt więcej nie pracował')]),
+    ...inni.slice(0, wolne).flatMap(a => {
+      const sa = status(a, teraz)
+      return [
+        linia(`${duza(modelZ(a, 'agent'))}: ${a.stan === 'gotowy' ? 'skończył' : sa.tekst} · ${ileTokenow(tokeny(a).tokeny)}`, { color: sa.kolor }),
+        cicho(a.zadanie || 'brak opisu'),
+      ]
+    }),
+    ...(inni.length > wolne ? [cicho(`i jeszcze ${inni.length - wolne}`)] : []),
   ]
 }
 
-// Najnowsi na górze, po 5 wierszy na agenta.
-function trescAgentow({ linia, cicho, wysokosc }) {
-  const lista = [...agenci.values()].filter(a => a.ostatnio).sort((a, b) => b.ostatnio - a.ostatnio)
-  if (!lista.length) return [cicho('Od włączenia nie było agentów.')]
-  return lista.slice(0, Math.max(1, Math.floor(wysokosc / 5))).flatMap(a => {
-    const gotowy = a.stan === 'gotowy', st = status(a, teraz)
-    const model = [...a.odpowiedzi.values()].pop()?.message.model?.match(/haiku|sonnet|opus|fable/)?.[0] || 'agent'
-    return [
-      linia(`${model}: ${gotowy ? 'skończył' : st.tekst}`, { color: st.kolor, weight: 'bold' }),
-      linia(a.zadanie || 'brak opisu'),
-      cicho(`zużyte ${ileTokenow(tokeny(a).tokeny)} · kroki ${a.kroki.length}`),
-      cicho(a.kroki.at(-1) || 'zaczyna'),
-      linia(' '),
-    ]
-  })
+function trescZadan({ linia, naglowek, cicho, wysokosc }) {
+  // Kto nad czym pracuje, pokazuje zakładka Agenci.
+  const trwa = [...zadania.wToku, ...wTle.filter(t => t.type !== 'subagent').map(t => `w tle: ${t.description || t.command || t.type}`)]
+  const plan = [...zadania.zaplanowane, ...budziki.map(b => `${b.recurring ? 'cyklicznie' : 'budzik'}: ${b.prompt}`)].map(t => t.replace(/\s+/g, ' '))
+  const zrobione = zadania.zrobione.slice(-3)
+  // Dłuższa lista kończy się wierszem „i jeszcze N”, żeby nic nie znikało po cichu.
+  const miejsce = Math.max(4, wysokosc - 7 - zrobione.length), ileTeraz = Math.max(2, Math.min(trwa.length, Math.floor(miejsce / 2)))
+  const lista = (l, ile, f) => (l.length > ile ? [...l.slice(0, ile - 1).map(f), cicho(`i jeszcze ${l.length - ile + 1}`)] : l.map(f))
+  return [
+    naglowek(`Teraz: ${trwa.length}`),
+    ...(trwa.length ? lista(trwa, ileTeraz, t => linia(t.replace(/\s+/g, ' '), { color: 'cyan' })) : [cicho('nic nie trwa')]),
+    linia(' '),
+    naglowek(`Zaplanowane: ${plan.length}`),
+    ...(plan.length ? lista(plan, Math.max(2, miejsce - ileTeraz), t => linia(t)) : [cicho('brak')]),
+    ...(zrobione.length ? [linia(' '), naglowek('Ostatnio zrobione'), ...zrobione.map(cicho)] : []),
+  ]
 }
 
 export function register(on) {
@@ -228,7 +263,7 @@ export function register(on) {
     if (e.isInteractive !== false) $.clock.every(3000, async () => { await odswiez($); await odswiezStan($) })
     if (e.isInteractive && e.surface === 'terminal') $.clock.after(100, () => wroc($, e.cwd))
     try {
-      await $.command.register({ name: 'stan', description: 'Stan od włączenia: sesja, Sonnet i agenci w zakładkach (cyberiada)', immediate: true })
+      await $.command.register({ name: 'stan', description: 'Stan od włączenia: sesja, agenci i zadania w zakładkach (cyberiada)', immediate: true })
     } catch (b) { $.ui.log(`komendy cyberiady: ${b.message}`) }
     return next(e)
   })
@@ -239,6 +274,18 @@ export function register(on) {
       zapamietana = id
       await rozmowa($, 'zapisz', await $.session.root(), id)
     }
+    return next(e)
+  })
+
+  on('session.measure', async ($, e, next) => {
+    if ((await $.env.get('CYBERIADA_ROLA')) !== 'sonnet') pilnujLimitow($, e.rateLimits)
+    return next(e)
+  })
+
+  // Tylko tu Claude Code podaje polecenia działające w tle i zaplanowane budziki.
+  on('classic.Stop', async ($, e, next) => {
+    wTle = e.background_tasks || []
+    budziki = e.session_crons || []
     return next(e)
   })
 

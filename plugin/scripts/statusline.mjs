@@ -72,7 +72,11 @@ if (el.includes('limitTyg') && r.seven_day?.used_percentage != null) {
   kolumny.push([kreski('tydzień', r.seven_day.used_percentage), szary(reset ? `odnowa ${godzina(reset, { weekday: 'short' })}` : '')]);
 }
 const dwa = el.includes('szczegoly');
-if (dwa && cwd) kolumny.push([szary(bezBledu(() => galaz(cwd))), bezBledu(() => sonnet(cwd))]);
+if (dwa && cwd) {
+  const praca = [szary(bezBledu(() => galaz(cwd))), bezBledu(() => sonnet(cwd))];
+  // Kreska oddziela limity od pracy w projekcie. Bez gita i Sonneta nie ma czego oddzielać.
+  if (praca.some(dlugosc)) kolumny.push(praca.map(t => `${szary('│')}  ${t}`));
+}
 
 const wiersz = i => kolumny.map(k => k[i] + ' '.repeat(Math.max(dlugosc(k[0]), dwa ? dlugosc(k[1]) : 0) - dlugosc(k[i]))).join('   ').trimEnd();
 console.log(dwa ? `${wiersz(0)}\n${wiersz(1)}` : wiersz(0));

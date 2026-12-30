@@ -12,7 +12,7 @@ const krok = wiersz({ type: 'assistant', timestamp: '1970-01-01T00:00:02Z', mess
 
 function scena(on: any, env: Record<string, string> = {}) {
   const clock = mock.clock(on)
-  const p = { tekst: '', otwarcia: 0, komendy: [] as string[], rady: [] as any[], dymki: [] as string[], rozmowa: [] as any[], wczytane: [] as string[], polecenia: [] as string[], poprzednia: '', tokeny: 0, ciepla: true, clock }
+  const p = { tekst: '', otwarcia: 0, komendy: [] as string[], rady: [] as any[], dymki: [] as string[], rozmowa: [] as any[], wczytane: [] as string[], polecenia: [] as string[], poprzednia: '', tokeny: 0, ciepla: true, zadania: '', clock }
   mock.env(on, env)
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('command.register', (_: any, e: any) => { p.komendy.push(e.name); return { value: { command: e.name } } })
@@ -33,6 +33,7 @@ function scena(on: any, env: Record<string, string> = {}) {
   on('fs.stat', () => ({ value: { kind: 'file', size: new TextEncoder().encode(p.tekst).length, mtimeMs: 0 } }))
   on('fs.read', (_: any, e: any) => {
     if (String(e.path).replace(/\\/g, '/').endsWith('duet.json')) return { value: JSON.stringify({ zapis: '/z.jsonl' }) }
+    if (String(e.path).endsWith('zadania.md')) return { value: p.zadania }
     const b = new TextEncoder().encode(p.tekst)
     return { value: new TextDecoder().decode(b.slice(e.offset, e.offset + e.length)) }
   })
@@ -53,7 +54,7 @@ test('panel pokazuje zadanie, plik i tokeny, a nowe wiersze dochodzą', async ($
   p.tekst = zadanie + krok
   await p.clock.advance(3000)
   const ui = await $.ui.mount(PANE)
-  expect(await ui.find({ type: 'Text', text: /^pracuje$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Sonnet: pracuje$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^Zażółć licznik$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /zużyte 101 tys\./ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^zapis żółw\.mjs$/ })).toBeDefined()
@@ -106,11 +107,42 @@ test('/stan sumuje rozmowę, Sonneta i agentów od włączenia', async ($, on) =
   expect(await ui.find({ type: 'Text', text: /Tokeny razem: 303 tys\./ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /Zmienione pliki: 1/ })).toBeDefined()
   await ui.press({ key: 'agenci' })
-  expect(await ui.find({ type: 'Text', text: /^sonnet: pracuje$/ })).toBeDefined()
-  await ui.press({ key: 'sonnet' })
-  expect(await ui.find({ type: 'Text', text: /^Pliki: 1$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /pliki 1$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Pozostali: 1$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^Sonnet: pracuje · 101 tys\.$/ })).toBeDefined()
   expect(p.komendy.join()).toBe('stan')
   await ui.unmount()
+})
+
+test('zakładka Zadania łączy listę projektu, pracę w tle i budziki', async ($, on) => {
+  const p = scena(on)
+  on('classic.Stop', () => ({}))
+  p.zadania = '# Lista\n- [~] Nocne testy\n- [ ] Tryb nocny\n- [x] Pasek\n'
+  await $.session.start({ cwd: '/p', surface: 'terminal', isInteractive: true })
+  await p.clock.advance(3000)
+  await $.classic.Stop({ stop_hook_active: false, background_tasks: [{ id: '1', type: 'shell', status: 'running', description: 'Serwer próbny' }, { id: '2', type: 'subagent', status: 'running', description: 'dubel' }], session_crons: [{ id: 'c', schedule: '0 9 * * *', recurring: true, prompt: 'sprawdź\nPR' }] } as any)
+  await $.command.run({ command: 'stan', args: '' } as any)
+  const ui = await $.ui.mount(PANE)
+  await ui.press({ key: 'zadania' })
+  for (const t of [/^Teraz: 2$/, /^Nocne testy$/, /^w tle: Serwer próbny$/, /^Zaplanowane: 2$/, /^Tryb nocny$/, /^cyklicznie: sprawdź PR$/, /^Pasek$/])
+    expect(await ui.find({ type: 'Text', text: t })).toBeDefined()
+  p.zadania = Array.from({ length: 60 }, (_, i) => `- [ ] z${i}`).join('\n')
+  await p.clock.advance(3000)
+  expect(await ui.find({ type: 'Text', text: /^i jeszcze \d+$/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('limit: jeden dymek na próg, od nowa po odnowieniu', async ($, on) => {
+  const p = scena(on)
+  on('session.measure', (_: any, e: any) => ({ changed: e.changed }))
+  const zuzyte = (n: number, kind = 'five_hour') => $.session.measure({ context: { tokens: 0, window: 1 }, rateLimits: [{ kind, percentUsed: n, resetsAt: '2026-12-30T02:20:00' }], changed: ['rateLimits'] } as any)
+  for (const n of [79, 80, 90, 95, 99]) await zuzyte(n)
+  expect(p.dymki.join('|')).toBe('Limit 5 h: zużyte 80%. Odnowi się o 2:20|Limit 5 h: zużyte 95%. Odnowi się o 2:20')
+  await zuzyte(3)
+  await zuzyte(81)
+  await zuzyte(96, 'seven_day')
+  expect(p.dymki.length).toBe(4)
+  expect(p.dymki[3]).toBe('Limit tygodnia: zużyte 96%. Odnowi się 30.12 o 2:20')
 })
 
 test('w karcie Sonneta panel się nie rejestruje', async ($, on) => {

@@ -46,6 +46,15 @@ test('Sonnet z duetu: rola, notatki i nowe ID po /clear', () => {
   assert.equal(JSON.parse(fs.readFileSync(path.join(t.dane(), 'duet.json'))).sessionId, 's9');
 });
 
+test('otwarte zadania projektu wracają w nowej sesji, ale nie u Sonneta', () => {
+  const t = dom();
+  t.hook({ model: 'claude-opus-5-6' });
+  fs.writeFileSync(path.join(t.dane(), 'zadania.md'), '- [x] stare\n- [~] trwa-żółw\n- [ ] plan-żuk\n');
+  const o = t.hook({ source: 'clear', session_id: 's4' });
+  assert.match(o, /zadania\.md`[\s\S]*- \[~\] trwa-żółw\n- \[ \] plan-żuk/); assert.doesNotMatch(o, /stare/);
+  assert.doesNotMatch(t.hook({}, { CYBERIADA_ROLA: 'sonnet' }), /żółw|Lista zadań/);
+});
+
 test('wznowienie nie powtarza roli, którą sesja już ma', () => {
   const t = dom(), plik = path.join(t.d, 'z.jsonl');
   const we = { source: 'resume', model: 'claude-opus-5-6', transcript_path: plik };

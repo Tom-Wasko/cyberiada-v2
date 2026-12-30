@@ -88,6 +88,13 @@ export function ileTrwa(ms) {
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
+// Lista zadań projektu: `- [~]` w toku, `- [ ]` zaplanowane, `- [x]` zrobione.
+export function listaZadan(tekst) {
+  const l = { '~': [], ' ': [], x: [] };
+  for (const [, z, t] of String(tekst || '').matchAll(/^\s*[-*] \[([ ~xX])\] +(.+?)\s*$/gm)) l[z.toLowerCase()].push(t);
+  return { wToku: l['~'], zaplanowane: l[' '], zrobione: l.x };
+}
+
 // Od kilku minut bez ruchu: zwykle czeka na zgodę w swojej karcie.
 export function status(s, teraz) {
   const min = Math.floor((teraz - s.ostatnio) / 60000);

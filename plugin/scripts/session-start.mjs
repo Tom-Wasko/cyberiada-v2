@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DOM, projekt, czytajJson, zapiszJson, ustawienia } from './wspolne.mjs';
 import { tekstProfilu, propozycje, nawyki } from './profil.mjs';
 import { preferencje } from './preferencje.mjs';
+import { listaZadan } from './podglad.mjs';
 
 const ZNAK = '# Cyberiada: zasady';
 const PO_ILU_WPISACH = 150;
@@ -36,15 +37,16 @@ function glowna() {
   if (we.source === 'resume' && !zmiana)
     try { if (fs.readFileSync(we.transcript_path, 'utf8').includes(ZNAK)) return; } catch { /* brak zapisu */ }
 
-  const notatki = path.join(p.dane, 'notatki.md');
+  const notatki = path.join(p.dane, 'notatki.md'), zadania = path.join(p.dane, 'zadania.md');
   const rola = n => fs.readFileSync(path.join(tu, '..', 'roles', n), 'utf8').trim()
-    .replaceAll('{{DUET}}', skrot('duet')).replaceAll('{{PROFIL}}', skrot('profil')).replaceAll('{{NOTATKI}}', prosto(notatki));
+    .replaceAll('{{DUET}}', skrot('duet')).replaceAll('{{PROFIL}}', skrot('profil')).replaceAll('{{NOTATKI}}', prosto(notatki)).replaceAll('{{ZADANIA}}', prosto(zadania));
 
   // Kolejność jest stała, żeby wspólny początek trafiał do cache.
   const cz = [];
   if (!zmiana) {
     cz.push(rola('wspolne.md'));
     if (!sonnet) {
+      cz.push(rola('zadania.md'));
       cz.push(preferencje(u));
       const profil = u.pamiec === 'brak' ? '' : tekstProfilu();
       if (profil) cz.push(`# Profil użytkownika\n${profil}`);
@@ -53,6 +55,11 @@ function glowna() {
   }
   if (sonnet || opus) cz.push(rola(sonnet ? 'sonnet.md' : 'opus.md'));
   if (!zmiana && fs.existsSync(notatki)) cz.push(`# Notatki projektu\n${fs.readFileSync(notatki, 'utf8').slice(0, 6000).trim()}`);
+  if (!zmiana && !sonnet && fs.existsSync(zadania)) {
+    const l = listaZadan(fs.readFileSync(zadania, 'utf8'));
+    const otwarte = [...l.wToku.map(x => `- [~] ${x}`), ...l.zaplanowane.map(x => `- [ ] ${x}`)].slice(0, 30);
+    if (otwarte.length) cz.push(`# Otwarte zadania projektu\n${otwarte.join('\n')}`);
+  }
   if (!zmiana && !sonnet && u.pamiec !== 'brak') cz.push(nauka(u, tu));
   console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: we.hook_event_name || 'SessionStart', additionalContext: cz.filter(Boolean).join('\n\n') } }));
 }

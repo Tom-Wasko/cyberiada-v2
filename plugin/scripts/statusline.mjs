@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ustawienia, projekt, czytajJson } from './wspolne.mjs';
+import { ustawienia, projekt, czytajJson, plikDuetu } from './wspolne.mjs';
 import { pusty, dopisz, status } from './podglad.mjs';
 
 let d = '';
@@ -42,18 +42,22 @@ function galaz(cwd) {
 }
 
 // Stan Sonneta z końcówki jego zapisu. Pokazujemy tylko, gdy ma zadanie w toku.
-function sonnet(cwd) {
-  const plik = czytajJson(path.join(projekt(cwd).dane, 'duet.json'), {}).zapis;
+function stanSonneta(dane, nr) {
+  const plik = czytajJson(path.join(dane, plikDuetu(nr)), {}).zapis;
   if (!plik || !fs.existsSync(plik)) return '';
   const f = fs.openSync(plik, 'r');
   try {
     const { size } = fs.fstatSync(f), ile = Math.min(size, 256 * 1024), b = Buffer.alloc(ile);
     fs.readSync(f, b, 0, ile, size - ile);
     const s = dopisz(pusty(), b.toString('utf8'));
-    if (s.stan === 'gotowy') return '';
-    const st = status(s, teraz);
-    return st.kolor === 'yellow' ? farba(33, 'Sonnet stoi, zajrzyj do karty') : farba(36, 'Sonnet pracuje');
+    return s.stan === 'gotowy' ? '' : status(s, teraz).kolor;
   } finally { fs.closeSync(f); }
+}
+function sonnet(cwd) {
+  const { dane } = projekt(cwd), stany = [1, 2, 3, 4].map(nr => stanSonneta(dane, nr)).filter(Boolean);
+  if (!stany.length) return '';
+  if (stany.includes('yellow')) return farba(33, 'Sonnet stoi, zajrzyj do karty');
+  return farba(36, stany.length > 1 ? `Sonnety pracują: ${stany.length}` : 'Sonnet pracuje');
 }
 const bezBledu = f => { try { return f(); } catch { return ''; } };
 

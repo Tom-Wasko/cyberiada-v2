@@ -11,7 +11,7 @@ const TEKSTY = {
     nie: 'Nie twórz plików dokumentacji bez prośby.',
   },
   tempo: {
-    etapy: 'Użytkownik woli duże etapy: przy większym projekcie najpierw pytania i plan, potem samodzielna praca do końca etapu i krótkie podsumowanie.',
+    etapy: 'Wielkość prośby oceń sam, bez pytania o to. Mała praca (poprawka, drobna funkcja, jasne polecenie): zrób ją od razu, bez planu i pytań, a drobne wybory rozstrzygnij sam. Duża praca (nowy projekt lub moduł, wiele części, przebudowa, kilka sensownych dróg): przejdź w tryb planowania (`EnterPlanMode`), rozejrzyj się, doprecyzuj cel w polach pytań, aż nie zostanie nic ważnego do zgadywania, i przedstaw plan wdrożenia podzielony na etapy. Po akceptacji pracuj sam do końca etapu, krótko podsumuj i bierz następne zadanie z listy. Gotowej specyfikacji lub zaakceptowanego planu nie planuj od nowa. Zleceń od Opusa i trybu nieobecności to nie dotyczy.',
     kroki: 'Użytkownik woli małe kroki: jedna funkcja naraz, po każdej pokaż wynik i zapytaj o następną. Decyzje zostaw jemu.',
   },
   podpis: { nie: 'Do commitów i PR nie dodawaj dopisku o Claude ani współautorstwa.' },

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { DOM, projekt, czytajJson, zapiszJson, ustawienia } from './wspolne.mjs';
+import { DOM, projekt, czytajJson, zapiszJson, ustawienia, plikDuetu } from './wspolne.mjs';
 import { tekstProfilu, propozycje, nawyki } from './profil.mjs';
 import { preferencje } from './preferencje.mjs';
 import { listaZadan } from './podglad.mjs';
@@ -28,7 +28,7 @@ function glowna() {
 
   if (sonnet) {
     // /clear nadaje nowe ID, a duet ma dalej trafiać do tej karty.
-    const plik = path.join(p.dane, 'duet.json'), duet = czytajJson(plik, {});
+    const plik = path.join(p.dane, plikDuetu(process.env.CYBERIADA_NR)), duet = czytajJson(plik, {});
     if (duet.sessionId !== we.session_id || duet.zapis !== we.transcript_path)
       zapiszJson(plik, { ...duet, sessionId: we.session_id, zapis: we.transcript_path });
   }
@@ -69,7 +69,7 @@ function prosto(s) { return s.split(path.sep).join('/'); }
 // Stały adres skryptu: katalog pluginu zmienia się z wersją, a rola zostaje w historii rozmowy.
 function skrot(nazwa) {
   const tu = path.dirname(fileURLToPath(import.meta.url)), plik = path.join(DOM, 'bin', `${nazwa}.mjs`);
-  const argi = nazwa === 'duet' ? 'process.argv[2]' : 'process.argv.slice(2)';
+  const argi = nazwa === 'duet' ? '...process.argv.slice(2)' : 'process.argv.slice(2)';
   const tresc = `import { main } from ${JSON.stringify(pathToFileURL(path.join(tu, `${nazwa}.mjs`)).href)};\nawait main(${argi});\n`;
   fs.mkdirSync(path.dirname(plik), { recursive: true });
   if (!fs.existsSync(plik) || fs.readFileSync(plik, 'utf8') !== tresc) fs.writeFileSync(plik, tresc);
@@ -92,7 +92,7 @@ function nauka(u, tu) {
     const s = nawyki();
     if (u.analiza !== false && s.analiza && s.odAnalizy >= PO_ILU_WPISACH && we.source === 'startup')
       spawn(process.execPath, [path.join(tu, 'profil.mjs'), 'analizuj'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-    const l = propozycje().filter(x => x.stan === 'czeka').slice(0, 2);
+    const l = propozycje().filter(x => x.stan === 'czeka' && x.sekcja === 'rada').slice(0, 2); // reszta czeka w panelu
     if (!l.length) return '';
     return `# Propozycje do użytkownika\nPrzy dobrej okazji (po skończonym zadaniu, nie w trakcie) zapytaj o nie w polu pytania. Odpowiedź zapisz: \`node "${skrot('profil')}" odpowiedz <id> tak|nie\`.\n${l.map(x => `- ${x.id}: ${x.tekst}`).join('\n')}`;
   } catch { return ''; } // nauka nigdy nie może zepsuć startu sesji

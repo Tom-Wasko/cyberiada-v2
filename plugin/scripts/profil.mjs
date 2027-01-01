@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Profil użytkownika w ~/.cyberiada: wpisy, licznik nawyków i okresowa analiza przez Haiku.
 //   pokaz | dodaj <sekcja> <tekst> | usun <fragment> | nawyki | propozycje
-//   odpowiedz <id> tak|nie | analizuj
+//   zaproponuj <sekcja> <tekst> | zmien <id> <tekst> | odpowiedz <id>|wszystkie tak|nie | analizuj
+// Sekcja „notatki” to ustalenia bieżącego projektu, pozostałe trafiają do profilu.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { DOM, CLAUDE, czytajJson, zapiszJson, ustawienia } from './wspolne.mjs';
+import { DOM, CLAUDE, czytajJson, zapiszJson, ustawienia, projekt } from './wspolne.mjs';
 
 const PLIK = path.join(DOM, 'profil.md');
 const NAWYKI = path.join(DOM, 'nawyki.json');
@@ -47,12 +48,26 @@ function zapiszProfil(p) {
   fs.writeFileSync(PLIK, `# Profil użytkownika\nMożesz edytować ten plik ręcznie. Jest tylko na tym komputerze.\n\n${tekstProfilu(p)}\n`);
 }
 
-export function dodaj(sekcja, tekst) {
-  if (!SEKCJE[sekcja]) throw new Error(`Sekcja musi być jedną z: ${Object.keys(SEKCJE).join(', ')}`);
-  const t = jedna(tekst);
+function sprawdz(sekcja, tekst) {
+  if (sekcja !== 'notatki' && !SEKCJE[sekcja]) throw new Error(`Sekcja musi być jedną z: ${Object.keys(SEKCJE).join(', ')}, notatki`);
+  const t = jedna(tekst), max = sekcja === 'notatki' ? 300 : 200;
   if (!t) throw new Error('Pusty wpis.');
-  if (t.length > 200) throw new Error('Wpis ma ponad 200 znaków. Skróć go do jednego zdania.');
+  if (t.length > max) throw new Error(`Wpis ma ponad ${max} znaków. Skróć go do jednego zdania.`);
   if (ocenzuruj(t) !== t) throw new Error('Wpis wygląda na hasło, klucz albo dane kontaktowe. Nie zapisuję.');
+  return t;
+}
+const plikNotatek = id => path.join(DOM, 'projekty', id, 'notatki.md');
+const notatki = id => { try { return fs.readFileSync(plikNotatek(id), 'utf8'); } catch { return ''; } };
+
+export function dodaj(sekcja, tekst, idProjektu = projekt().id) {
+  const t = sprawdz(sekcja, tekst);
+  if (sekcja === 'notatki') {
+    const n = notatki(idProjektu);
+    if (n.split(/\r?\n/).some(w => norm(w.replace(/^- /, '')) === norm(t))) return 'Taki wpis już jest.';
+    fs.mkdirSync(path.dirname(plikNotatek(idProjektu)), { recursive: true });
+    fs.writeFileSync(plikNotatek(idProjektu), `${n.trimEnd()}\n- ${t}\n`.trimStart());
+    return `Zapisane w notatkach projektu: ${t}`;
+  }
   const p = czytajProfil();
   if (Object.values(p).flat().some(w => norm(w) === norm(t))) return 'Taki wpis już jest.';
   const limit = LIMITY[ustawienia().pamiec] ?? LIMITY.normalna;
@@ -91,15 +106,54 @@ export function zaproponuj(sekcja, tekst) {
   zapiszJson(PROPOZYCJE, [...l, { id, sekcja, tekst: jedna(tekst), stan: 'czeka', data: new Date().toISOString() }]);
   return true;
 }
-export function odpowiedz(id, jak) {
-  const l = propozycje(), p = l.find(x => x.id === id);
-  if (!p || !['tak', 'nie'].includes(jak)) throw new Error('Użycie: odpowiedz <id> tak|nie');
-  let wynik = 'Odrzucone, nie zapytam ponownie.';
-  // Rada z licznika to polecenie dla Claude'a, a nie zdanie do profilu.
-  if (jak === 'tak') wynik = p.sekcja === 'rada' ? 'Zgoda zapisana. Wprowadź teraz tę zmianę.' : dodaj(p.sekcja, p.tekst);
-  p.stan = jak;
+
+// Czy to ta sama myśl innymi słowami. Początki słów wystarczą, bo polskie końcówki się odmieniają.
+const rdzenie = t => new Set((norm(t).match(/[\p{L}\d]{4,}/gu) || []).map(s => s.slice(0, 5)));
+export function podobne(a, b) {
+  const x = rdzenie(a), y = rdzenie(b), wspolne = [...x].filter(s => y.has(s)).length;
+  return norm(a) === norm(b) || (wspolne >= 3 && wspolne / (x.size + y.size - wspolne) >= 0.6);
+}
+
+// Wpisy czekające na decyzję w panelu: profil widać wszędzie, notatki tylko w ich projekcie.
+export const doZapisania = (idProjektu, l = propozycje()) => l.filter(p => p.stan === 'czeka' && p.sekcja !== 'rada' && (!p.projekt || p.projekt === idProjektu));
+
+export function zglos(sekcja, tekst, idProjektu = projekt().id) {
+  const t = sprawdz(sekcja, tekst), wProjekcie = sekcja === 'notatki', l = propozycje();
+  const tenSam = p => p.sekcja !== 'rada' && (p.projekt || '') === (wProjekcie ? idProjektu : '') && podobne(p.tekst, t);
+  const jest = wProjekcie ? notatki(idProjektu).split(/\r?\n/).map(w => w.replace(/^- /, '')) : Object.values(czytajProfil()).flat();
+  if (jest.some(w => norm(w) === norm(t))) return 'Taki wpis już jest.';
+  if (l.some(p => p.stan === 'nie' && tenSam(p))) return 'Użytkownik odrzucił już podobny wpis. Nie proponuj go ponownie.';
+  const czeka = l.find(p => p.stan === 'czeka' && tenSam(p));
+  if (czeka) return `Podobny wpis już czeka (${czeka.id}): ${czeka.tekst}`;
+  const id = idz(wProjekcie ? `${idProjektu} ${t}` : t);
+  zapiszJson(PROPOZYCJE, [...l.filter(p => p.id !== id), { id, sekcja, tekst: t, ...(wProjekcie ? { projekt: idProjektu } : {}), stan: 'czeka', data: new Date().toISOString() }]);
+  return `Czeka na zgodę (${id}). Dopóki użytkownik nie kliknie Zapisz, nie traktuj tego jako ustalenia.`;
+}
+
+export function zmien(id, tekst) {
+  const l = propozycje(), p = l.find(x => x.id === id && x.stan === 'czeka' && x.sekcja !== 'rada');
+  if (!p) throw new Error('Nie ma takiego czekającego wpisu.');
+  p.tekst = sprawdz(p.sekcja, tekst);
   zapiszJson(PROPOZYCJE, l);
-  return wynik;
+  return `Zmienione, dalej czeka na zgodę: ${p.tekst}`;
+}
+
+export function odpowiedz(id, jak) {
+  if (!['tak', 'nie'].includes(jak)) throw new Error('Użycie: odpowiedz <id>|wszystkie tak|nie');
+  const l = propozycje(), wszystkie = id === 'wszystkie';
+  const wybrane = wszystkie ? doZapisania(projekt().id, l) : l.filter(x => x.id === id);
+  if (!wybrane.length) throw new Error(wszystkie ? 'Nic nie czeka.' : 'Nie ma takiego wpisu.');
+  const wyniki = [], bledy = [];
+  for (const p of wybrane) {
+    try {
+      // Rada z licznika to polecenie dla Claude'a, a nie zdanie do profilu.
+      wyniki.push(jak === 'nie' ? 'Odrzucone, nie zapytam ponownie.' : p.sekcja === 'rada' ? 'Zgoda zapisana. Wprowadź teraz tę zmianę.' : dodaj(p.sekcja, p.tekst, p.projekt));
+      p.stan = jak;
+    } catch (e) { bledy.push(e.message); }
+  }
+  zapiszJson(PROPOZYCJE, l);
+  if (bledy.length) throw new Error([...new Set(bledy)].join(' '));
+  return wszystkie ? `Wpisy: ${wyniki.length}, ${jak === 'tak' ? 'zapisane' : 'odrzucone'}.` : wyniki[0];
 }
 
 export function nawyki(historia = path.join(CLAUDE, 'history.jsonl')) {
@@ -130,8 +184,8 @@ export function nawyki(historia = path.join(CLAUDE, 'history.jsonl')) {
 
 // --- analiza przez Haiku: tylko wpisy użytkownika, bez komend i po cenzurze ---
 const SCHEMAT = { type: 'object', additionalProperties: false, required: ['wpisy'], properties: { wpisy: { type: 'array', maxItems: 15, items: {
-  type: 'object', additionalProperties: false, required: ['sekcja', 'tekst', 'waga'],
-  properties: { sekcja: { enum: Object.keys(SEKCJE) }, tekst: { type: 'string', maxLength: 180 }, waga: { enum: ['drobny', 'gruby'] } } } } } };
+  type: 'object', additionalProperties: false, required: ['sekcja', 'tekst'],
+  properties: { sekcja: { enum: Object.keys(SEKCJE) }, tekst: { type: 'string', maxLength: 180 } } } } } };
 
 export function probka(historia, znaki = 180000) {
   const l = [];
@@ -155,8 +209,7 @@ Wyciągnij do 15 trwałych, powtarzających się obserwacji przydatnych asystent
 - projekt: jak prowadzi projekty (wielkość zadań, samodzielność asystenta, plany, commity, testy)
 - o-mnie: tylko umiejętności techniczne, narzędzia i zainteresowania związane z pracą
 Każda obserwacja: jedno konkretne zdanie po polsku, do 160 znaków, oparte na co najmniej 3 wiadomościach. Pomijaj jednorazowe polecenia i szczegóły pojedynczych projektów.
-Nie zapisuj: imion, zdrowia, poglądów, finansów, relacji, adresów ani danych innych osób.
-waga "drobny": ton, długość, format, pisownia. waga "gruby": wszystko, co zmienia sposób pracy, oraz cała sekcja o-mnie.`;
+Nie zapisuj: imion, zdrowia, poglądów, finansów, relacji, adresów ani danych innych osób.`;
   const claude = process.env.CLAUDE_CODE_EXECPATH || 'claude';
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^CLAUDE(CODE|_CODE|_PID|_EFFORT|_PLUGIN)/i.test(k)));
   const r = spawnSync(claude, ['-p', '--model', 'haiku', '--effort', 'low', '--output-format', 'json', '--tools', '', '--strict-mcp-config',
@@ -165,16 +218,13 @@ waga "drobny": ton, długość, format, pisownia. waga "gruby": wszystko, co zmi
   if (r.status !== 0) throw new Error(`Analiza nie powiodła się: ${(r.stderr || r.stdout || r.error?.message || '').slice(0, 300)}`);
   const w = JSON.parse(r.stdout);
   const wpisy = (w.structured_output ?? JSON.parse(w.result)).wpisy;
-  let dodane = 0, pytania = 0;
+  let nowe = 0;
   for (const x of wpisy) {
-    if (!SEKCJE[x.sekcja] || ocenzuruj(x.tekst) !== x.tekst) continue;
-    try {
-      if (x.waga === 'drobny' && ['styl', 'pisownia'].includes(x.sekcja)) { if (dodaj(x.sekcja, x.tekst).startsWith('Zapisane')) dodane++; }
-      else if (zaproponuj(x.sekcja, x.tekst)) pytania++;
-    } catch { /* pełny profil lub za długi wpis: pomijamy */ }
+    if (!SEKCJE[x.sekcja]) continue;
+    try { if (zglos(x.sekcja, x.tekst).startsWith('Czeka')) nowe++; } catch { /* sekret lub za długi wpis: pomijamy */ }
   }
   zapiszJson(NAWYKI, { ...s, odAnalizy: 0, analiza: new Date().toISOString() });
-  return `Analiza gotowa: ${dodane} drobnych wpisów zapisanych, ${pytania} propozycji do zapytania. Koszt wg cennika: ${(w.total_cost_usd ?? 0).toFixed(3)} USD.`;
+  return `Analiza gotowa. Nowe wpisy czekające na zgodę: ${nowe}. Koszt wg cennika: ${(w.total_cost_usd ?? 0).toFixed(3)} USD.`;
 }
 
 export function main([co, ...r]) {
@@ -182,10 +232,11 @@ export function main([co, ...r]) {
     const f = {
       pokaz: () => tekstProfilu() || 'Profil jest pusty.', dodaj: () => dodaj(r[0], r.slice(1).join(' ')), usun: () => usun(r.join(' ')),
       nawyki: () => { const s = nawyki(); return Object.entries(s.komendy).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, n]) => `${k} ${n}`).join('\n') || 'Brak danych.'; },
-      propozycje: () => propozycje().filter(p => p.stan === 'czeka').map(p => `${p.id} [${p.sekcja}] ${p.tekst}`).join('\n') || 'Brak propozycji.',
+      propozycje: () => propozycje().filter(p => p.stan === 'czeka' && (!p.projekt || p.projekt === projekt().id)).map(p => `${p.id} [${p.sekcja}] ${p.tekst}`).join('\n') || 'Brak propozycji.',
+      zaproponuj: () => zglos(r[0], r.slice(1).join(' ')), zmien: () => zmien(r[0], r.slice(1).join(' ')),
       odpowiedz: () => odpowiedz(r[0], r[1]), analizuj: () => analizuj(),
     }[co];
-    if (!f) throw new Error('Użycie: profil.mjs pokaz | dodaj <sekcja> <tekst> | usun <fragment> | nawyki | propozycje | odpowiedz <id> tak|nie | analizuj');
+    if (!f) throw new Error('Użycie: profil.mjs pokaz | dodaj <sekcja> <tekst> | usun <fragment> | nawyki | propozycje | zaproponuj <sekcja> <tekst> | zmien <id> <tekst> | odpowiedz <id>|wszystkie tak|nie | analizuj');
     console.log(f());
   } catch (e) { console.error(`Błąd: ${e.message}`); process.exitCode = 1; }
 }

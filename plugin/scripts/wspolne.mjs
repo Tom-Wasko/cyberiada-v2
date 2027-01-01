@@ -36,6 +36,9 @@ export function ustawienia() {
   };
 }
 
+// Stały Sonnet ma duet.json, dodatkowi (2–4) własne pliki.
+export const plikDuetu = nr => (+nr > 1 ? `duet-${+nr}.json` : 'duet.json');
+
 // Projekt = najbliższy katalog z .git albo plikiem .cyberiada (kilka projektów w jednym repo), inaczej bieżący.
 export function projekt(cwd = process.cwd()) {
   let dir = path.resolve(cwd);

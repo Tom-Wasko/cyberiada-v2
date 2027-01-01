@@ -68,3 +68,28 @@ test('nie proponuje wskaźnika limitów, który już jest na pasku', () => {
   t.run('nawyki');
   assert.match(t.run('propozycje').t, /Brak/);
 });
+
+test('wpis czeka na zgodę, da się go zmienić, a odrzucony nie wraca', () => {
+  const t = dom(), id = s => s.match(/\((\w{6})\)/)[1];
+  const a = id(t.run('zaproponuj', 'styl', 'Woli krótkie odpowiedzi w tabelkach').t);
+  assert.doesNotMatch(t.start(), /Woli krótkie/);
+  assert.match(t.run('zaproponuj', 'styl', 'Woli krótką odpowiedź w tabelkach').t, /już czeka/);
+  assert.match(t.run('zmien', a, 'Woli tabelki').t, /Zmienione/);
+  t.run('odpowiedz', a, 'tak');
+  assert.match(t.start(), /- Woli tabelki/);
+  assert.match(t.run('zaproponuj', 'styl', 'woli tabelki.').t, /już jest/);
+  t.run('odpowiedz', id(t.run('zaproponuj', 'projekt', 'Lubi pracować nocą bez przerw').t), 'nie');
+  assert.match(t.run('zaproponuj', 'projekt', 'Lubi pracować nocą, bez przerwy').t, /odrzucił/);
+  assert.equal(t.run('zaproponuj', 'styl', 'Hasło: tajne123').kod, 1);
+});
+
+test('notatki projektu przechodzą tą samą drogą, „wszystkie” zapisuje resztę', () => {
+  const t = dom();
+  t.run('zaproponuj', 'notatki', 'Testy uruchamia npm test');
+  t.run('zaproponuj', 'styl', 'Woli tabelki');
+  assert.match(t.run('odpowiedz', 'wszystkie', 'tak').t, /Wpisy: 2, zapisane/);
+  const plik = fs.globSync(path.join(t.d, 'h/projekty/*/notatki.md').replaceAll('\\', '/'));
+  assert.equal(plik.length, 1);
+  assert.equal(fs.readFileSync(plik[0], 'utf8'), '- Testy uruchamia npm test\n');
+  assert.match(t.run('propozycje').t, /Brak/);
+});

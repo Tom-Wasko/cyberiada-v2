@@ -7,19 +7,22 @@ Nakładka na Claude Code: duet Opus + Sonnet, oszczędzanie tokenów, profil uż
 | Plik | Co robi |
 |---|---|
 | `plugin/hooks/hooks.json` | ładuje moduł `register.js`; na `SessionStart` i `PostModelSwitch` uruchamia `session-start.mjs` |
-| `plugin/hooks/register.js` | panel `/stan` z zakładkami Sesja, Agenci (Opus, Sonnet, pozostali) i Zadania, powiadomienia o Sonnecie i limitach (80% i 95%), podpowiedź po wygaśnięciu cache, powrót do ostatniej rozmowy |
+| `plugin/hooks/register.js` | panel `/panel` z zakładkami Teraz (Opus, Sonnet, pozostali, tokeny), Plan i Zapis, `/projekty`, tryb `/auto`, klikalne powiadomienia nad polem wpisywania o Sonnecie, limitach (80% i 95%) i wpisach do zapisania (dymek Claude Code nie obsługuje kliknięć), podpowiedź po wygaśnięciu cache, powrót do ostatniej rozmowy |
 
 ## Skrypty (`plugin/scripts/`)
 
 | Skrypt | Rola | Kto go używa |
 |---|---|---|
 | `session-start.mjs` | składa kontekst sesji (zasady, preferencje, profil, rola, notatki, propozycje), zapisuje ID Sonneta, tworzy skróty w `bin/` | hooki |
-| `duet.mjs` | `ensure`: znajduje, wznawia albo otwiera Sonneta w karcie Windows Terminal; `status`: sprawdza | Opus |
+| `duet.mjs` | `ensure`: znajduje, wznawia albo otwiera Sonneta w karcie Windows Terminal; `status`: sprawdza; `ensure 2`–`4`: dodatkowy Sonnet | Opus |
 | `profil.mjs` | wpisy profilu, licznik nawyków, propozycje, analiza historii przez Haiku | Opus (przez `bin/`), `session-start.mjs`, instalator |
 | `preferencje.mjs` | zamienia odpowiedzi z instalatora na zasady tekstowe | `session-start.mjs` |
-| `rozmowa.mjs` | pamięta ostatnią rozmowę w folderze (`zapisz`, `zapomnij`, `znajdz`) | `register.js` |
+| `rozmowa.mjs` | pamięta ostatnią rozmowę w folderze (`zapisz`, `zapomnij`, `znajdz`); `zapisz` po 3 dniach przerwy wypisuje prośbę o podsumowanie | `register.js` |
+| `rejestr.mjs` | spis projektów: folder, archiwum, ostatnia praca, zadania | `rozmowa.mjs`, `okno-projektow.mjs` |
+| `okno-projektow.mjs` | okno „Projekty” ze wszystkimi projektami; `otworz`, `dodaj <folder>`, `archiwizuj <folder>` | `register.js`, użytkownik |
 | `projekt.mjs` | wypisuje katalog danych projektu | `register.js` |
 | `podglad.mjs` | przyrostowo czyta zapis sesji i składa stan do paneli | `register.js`, `statusline.mjs` |
+| `nieobecnosc.mjs` | godziny i teksty trybu `/auto`, bez importów Node | `register.js` |
 | `licz.mjs` | cennik i liczenie zużycia, bez importów Node | `zuzycie.mjs`, `podglad.mjs` |
 | `zuzycie.mjs` | wiersz poleceń: tokeny i koszt sesji razem z podagentami | użytkownik |
 | `statusline.mjs` | pasek pod rozmową: kreski, limity z prognozą, pionowa linia, git, Sonnet | Claude Code (`statusLine` w `settings.json`) |
@@ -43,12 +46,16 @@ Nakładka na Claude Code: duet Opus + Sonnet, oszczędzanie tokenów, profil uż
 | `ustawienia.json`, `profil.md`, `notatki.md` | sesja | `session-start.mjs` dodaje je do kontekstu |
 | Sonnet | `duet.json` | przy starcie zapisuje `sessionId` i ścieżkę zapisu sesji |
 | Opus | Sonnet | `duet.mjs ensure` zwraca nazwę, zadanie idzie przez `SendMessage`, a odpowiedź tą samą drogą |
-| `duet.json` i zapis Sonneta | `/stan`, zakładka Agenci | `register.js` co 3 s doczytuje nowe wiersze przez `podglad.mjs` |
-| zapisy rozmów, agentów i Sonneta | `/stan`, zakładki Sesja i Agenci | to samo, sumowane od włączenia Claude'a |
-| `zadania.md` projektu | `/stan`, zakładka Zadania; otwarte zadania na starcie sesji | listę prowadzi Claude według `roles/zadania.md`; polecenia w tle i budziki dochodzą z końca ostatniej tury (`classic.Stop`) |
-| pierwsza wiadomość w rozmowie | `rozmowy/` | `register.js` zapisuje ID; `/clear` je usuwa |
+| Opus, `ensure 2`–`4` | użytkownik | hook `tool.call` w `register.js` pyta o zgodę przy każdym otwarciu; bez zgody i w trybie `/auto` odrzuca polecenie |
+| `duet.json`, `duet-2.json`… i zapisy Sonnetów | `/panel`, zakładka Teraz | `register.js` co 3 s doczytuje nowe wiersze przez `podglad.mjs` |
+| zapisy rozmów, agentów i Sonneta | `/panel`, zakładka Teraz | to samo, sumowane od włączenia Claude'a |
+| `zadania.md` projektu | `/panel`, zakładka Plan; otwarte zadania na starcie sesji | listę prowadzi Claude według `roles/zadania.md`; polecenia w tle i budziki dochodzą z końca ostatniej tury (`classic.Stop`) |
+| pierwsza wiadomość w rozmowie | `rozmowy/`, `projekt.json` | `register.js` zapisuje ID i wpisuje projekt na listę (zarchiwizowany wraca z archiwum); `/clear` usuwa ID |
+| katalogi `projekty/`, zapisy rozmów | okno Projekty | `okno-projektow.mjs` czyta je co 3 s; projektów bez `projekt.json` lub z usuniętym folderem nie pokazuje |
+| ustalenia Claude'a i Sonneta | `propozycje.json`, po zgodzie `profil.md` lub `notatki.md` | `profil.mjs zaproponuj`; `register.js` pokazuje je w `/panel`, zakładka Zapis, a przyciski wywołują `profil.mjs odpowiedz` |
+| `/auto <godzina>` | sesja | `register.js` trzyma tryb w pamięci: jedno pole pytań, potem `AskUserQuestion` jest odrzucane, a `classic.Stop` każe brać następne zadanie (najwyżej dwa razy bez zmian na liście) |
 | `history.jsonl` Claude Code | `nawyki.json`, `propozycje.json` | `profil.mjs` czyta tylko nowe wiersze |
-| `history.jsonl` po cenzurze | Haiku, potem `profil.md` i `propozycje.json` | `profil.mjs analizuj`: drobne wpisy zapisuje, o resztę pyta; `session-start.mjs` uruchamia go w tle co 150 wiadomości |
+| `history.jsonl` po cenzurze | Haiku, potem `profil.md` i `propozycje.json` | `profil.mjs analizuj`: wszystkie wpisy czekają na zgodę; `session-start.mjs` uruchamia go w tle co 150 wiadomości |
 
 Sesje uruchomione przez SDK lub `claude -p` nie dostają kontekstu z `session-start.mjs`. Wznowiona sesja, która ma już zasady w zapisie, nie dostaje ich drugi raz. Sonnet dostaje tylko zasady, swoją rolę i notatki.
 
@@ -63,11 +70,14 @@ Katalog można zmienić zmienną `CYBERIADA_HOME`. Nic z niego nie należy do re
 | `ustawienia.json` | odpowiedzi z instalatora i nadpisania domyślnych |
 | `profil.md` | profil użytkownika, można edytować ręcznie |
 | `nawyki.json` | liczniki komend i zwrotów, pozycja w historii |
-| `propozycje.json` | pytania do użytkownika i odpowiedzi |
+| `propozycje.json` | wpisy do zapisania i rady: czekające, przyjęte, odrzucone |
 | `bin/duet.mjs`, `bin/profil.mjs` | stałe adresy skryptów, niezależne od wersji pluginu |
 | `rozmowy/<skrót>.json` | ostatnia rozmowa w folderze |
 | `projekty/<nazwa-skrót>/notatki.md` | trwałe ustalenia (do kontekstu trafia pierwsze 6000 znaków) |
-| `projekty/<nazwa-skrót>/duet.json`, `sonnet-settings.json`, `start.lock` | stan duetu i blokada podwójnego startu |
+| `projekty/<nazwa-skrót>/pytania.md` | pytania odłożone w trybie `/auto` |
+| `projekty/<nazwa-skrót>/duet.json`, `sonnet-settings.json`, `start.lock` | stan duetu i blokada podwójnego startu; dodatkowe Sonnety mają te same pliki z końcówką `-2`, `-3`, `-4` |
+| `projekty/<nazwa-skrót>/projekt.json` | folder projektu i znacznik archiwum |
+| `projekty.otwarte` | znak, że okno Projekty działa |
 | `projekty/<nazwa-skrót>/opusy.json` | procesy pracujące na Opusie |
 | `archiwum-v1/` | `stan.json`, kopie `settings.json` i odłożone wpisy z `~/.claude` |
 
